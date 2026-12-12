@@ -38,10 +38,8 @@ def run(params):
                 {
                     "label": row.label,
                     "meets_spec": row.meets_spec,
-                    "shunt": str(row.pad.shunt),
-                    "series": str(row.pad.series),
-                    "shunt_ohms": row.pad.shunt.ohms,
-                    "series_ohms": row.pad.series.ohms,
+                    "shunt_parts": list(row.pad.shunt.parts),
+                    "series_parts": list(row.pad.series.parts),
                     "il": row.nominal.insertion_loss_db,
                     "il_range": list(row.tolerance.insertion_loss_db),
                     "rl": _db(row.nominal.return_loss_db),
@@ -132,12 +130,20 @@ function params() {
   };
 }
 
-function ohms(value, exact) {
-  if (!exact) return value;
-  for (const [scale, suffix] of [[1e6, "M"], [1e3, "k"]]) {
-    if (value >= scale) return `${(value / scale).toPrecision(4)}${suffix}`;
+// Engineering notation: 68, 1.5k, 2.2M, to `digits` significant figures.
+function ohms(value, digits) {
+  const trim = (x) => String(Number(x.toPrecision(digits)));
+  for (const [scale, suffix] of [[1e12, "T"], [1e9, "G"], [1e6, "M"], [1e3, "k"]]) {
+    if (value >= scale) {
+      const scaled = value / scale;
+      return scaled < 1000 ? `${trim(scaled)}${suffix}` : value.toExponential(digits - 1);
+    }
   }
-  return value.toPrecision(4);
+  return value >= 1e-3 ? trim(value) : value.toExponential(digits - 1);
+}
+
+function position(parts, digits) {
+  return parts.map((part) => ohms(part, digits)).join(" || ");
 }
 
 function cell(row, text, className) {
@@ -148,50 +154,92 @@ function cell(row, text, className) {
   return td;
 }
 
+// A mark seen on screen, with words for a screen reader.
+function mark(parent, symbol, words) {
+  const shown = document.createElement("span");
+  shown.className = "mark";
+  shown.setAttribute("aria-hidden", "true");
+  shown.textContent = symbol;
+  const said = document.createElement("span");
+  said.className = "visually-hidden";
+  said.textContent = ` (${words})`;
+  parent.append(shown, said);
+}
+
 function rlText(value) {
   return value === null ? "\u221e" : value.toFixed(1);
 }
 
-function render(tables, spec, limit) {
+// Signed to three places; an error that rounds to zero is "0.000".
+function signed(value) {
+  const rounded = Number(value.toFixed(3));
+  if (rounded === 0) return "0.000";
+  return `${rounded > 0 ? "+" : "\u2212"}${Math.abs(rounded).toFixed(3)}`;
+}
+
+const HEAD = `
+  <col><col><colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+  <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
+  <thead>
+    <tr><th rowspan="2" scope="col"><span class="visually-hidden">Pad</span></th>
+      <th rowspan="2" scope="col">RL spec</th>
+      <th colspan="2" scope="colgroup">Resistors, &Omega;</th>
+      <th colspan="3" scope="colgroup">IL, dB</th>
+      <th colspan="2" scope="colgroup">RL, dB</th>
+      <th colspan="3" scope="colgroup">Pd, W</th></tr>
+    <tr><th scope="col">shunt, each</th><th scope="col">series</th>
+      <th scope="col">nominal</th><th scope="col">error</th><th scope="col">range</th>
+      <th scope="col">nominal</th><th scope="col">worst</th>
+      <th scope="col">shunt in</th><th scope="col">series</th>
+      <th scope="col">shunt out</th></tr>
+  </thead>`;
+
+function render(tables, spec, limit, z0) {
   results.replaceChildren();
   for (const { db, rows } of tables) {
-    const section = document.createElement("section");
-    section.className = "pad";
-    const h2 = document.createElement("h2");
-    h2.textContent = `${db} dB`;
     const table = document.createElement("table");
-    table.innerHTML = `
-      <col><colgroup span="2"></colgroup><colgroup span="2"></colgroup>
-      <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
-      <thead>
-        <tr><th rowspan="2"></th><th colspan="2">Resistors, &Omega;</th>
-          <th colspan="2">IL, dB</th><th colspan="2">RL, dB</th>
-          <th colspan="3">Pd, W</th></tr>
-        <tr><th>shunt</th><th>series</th><th>nominal</th><th>range</th>
-          <th>nominal</th><th>worst</th><th>shunt in</th><th>series</th>
-          <th>shunt out</th></tr>
-      </thead>`;
+    const caption = document.createElement("caption");
+    caption.textContent = `${db} dB`;
+    const detail = document.createElement("span");
+    detail.className = "visually-hidden";
+    detail.textContent = ` pads, ${z0} \u03a9`;
+    caption.append(detail);
+    table.append(caption);
+    table.insertAdjacentHTML("beforeend", HEAD);
     const body = document.createElement("tbody");
     for (const r of rows) {
       const exact = r.label === "ideal";
       const tr = document.createElement("tr");
-      if (exact) tr.className = "ideal";
-      if (!r.meets_spec) tr.className = "miss";
-      const label = cell(tr, r.label, "label");
-      if (!r.meets_spec) {
-        const tag = document.createElement("span");
-        tag.className = "miss-tag";
-        tag.textContent = "!";
-        tag.title = "No pad from this series meets the return loss spec.";
-        label.append(tag);
+      if (exact) tr.classList.add("ideal");
+      if (!r.meets_spec) tr.classList.add("miss");
+      const th = document.createElement("th");
+      th.scope = "row";
+      th.textContent = r.label;
+      tr.append(th);
+      const verdict = cell(tr, "", "verdict");
+      if (r.meets_spec) {
+        verdict.textContent = exact ? "target" : "\u2713 meets";
+      } else {
+        verdict.textContent = "\u2717 misses";
+        verdict.classList.add("bad");
       }
-      cell(tr, exact ? ohms(r.shunt_ohms, true) : r.shunt, "num");
-      cell(tr, exact ? ohms(r.series_ohms, true) : r.series, "num");
+      const digits = exact ? 4 : 3;
+      cell(tr, position(r.shunt_parts, digits), "num");
+      cell(tr, position(r.series_parts, digits), "num");
       cell(tr, r.il.toFixed(3), "num");
-      cell(tr, `${r.il_range[0].toFixed(3)} to ${r.il_range[1].toFixed(3)}`, "num");
+      const error = cell(tr, signed(r.il - db), "num");
+      const [low, high] = r.il_range;
+      if (db < low || db > high) {
+        error.classList.add("warn");
+        mark(error, "\u25c6", "target outside the tolerance range");
+      }
+      cell(tr, `${low.toFixed(3)} to ${high.toFixed(3)}`, "num");
       cell(tr, rlText(r.rl), "num");
       const worst = cell(tr, rlText(r.rl_worst), "num");
-      if (r.rl_worst !== null && r.rl_worst < spec) worst.classList.add("bad");
+      if (r.rl_worst !== null && r.rl_worst < spec) {
+        worst.classList.add("bad");
+        mark(worst, "\u25bc", "below the spec");
+      }
       for (const parts of r.pd) {
         const td = cell(tr, "", "num");
         parts.forEach((watts, i) => {
@@ -200,7 +248,7 @@ function render(tables, spec, limit) {
           span.textContent = watts.toPrecision(3);
           if (watts > limit) {
             span.className = "bad";
-            span.title = "Over the part rating.";
+            mark(span, "\u25b2", "over the part rating");
           }
           td.append(span);
         });
@@ -211,8 +259,7 @@ function render(tables, spec, limit) {
     const wrap = document.createElement("div");
     wrap.className = "scroll";
     wrap.append(table);
-    section.append(h2, wrap);
-    results.append(section);
+    results.append(wrap);
   }
 }
 
@@ -229,17 +276,20 @@ function update() {
     } catch (error) {
       status.textContent = error.message;
       status.className = "error";
+      results.classList.add("stale");
       return;
     }
     writeUrl();
     status.textContent = "Designing\u2026";
     status.className = "";
+    results.classList.add("stale");
     // Let the status paint before the (blocking) Python call.
     requestAnimationFrame(() =>
       setTimeout(() => {
         try {
-          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating);
+          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating, p.z0);
           status.textContent = "";
+          results.classList.remove("stale");
         } catch (error) {
           status.textContent = String(error.message).trim().split("\n").pop();
           status.className = "error";
@@ -249,8 +299,14 @@ function update() {
   }, 200);
 }
 
+// The inputs wait for Python.
+function enable(on) {
+  for (const element of form.elements) element.disabled = !on;
+}
+
 async function start() {
   seriesBoxes(readUrl());
+  enable(false);
   form.addEventListener("input", update);
   form.addEventListener("submit", (event) => event.preventDefault());
   try {
@@ -269,6 +325,7 @@ async function start() {
     pyodide.unpackArchive(archive, "wheel");
     pyodide.runPython(GLUE);
     run = pyodide.globals.get("run");
+    enable(true);
     update();
   } catch (error) {
     status.textContent = `Could not load Python: ${error.message}`;
