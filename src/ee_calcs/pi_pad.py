@@ -125,10 +125,21 @@ def format_ohms(ohms: float) -> str:
 
 def ideal(z0: float, amplitude_db: float) -> Pad:
     """The exact pad for an attenuation in a system impedance."""
-    if amplitude_db <= 0:
+    if not (math.isfinite(z0) and z0 > 0):
+        raise ValueError(f"an impedance must be positive, not {z0} ohm")
+    if not (math.isfinite(amplitude_db) and amplitude_db > 0):
         raise ValueError(f"a pad's attenuation must be positive, not {amplitude_db} dB")
-    k = K(amplitude_db)
-    return Pad(Position((R_shunt(z0, k),)), Position((R_series(z0, k),)))
+    # R_shunt and R_series with K - 1 from expm1, which keeps its precision
+    # for a small attenuation, where K - 1 itself would round to 0.
+    try:
+        k_less_1 = math.expm1(amplitude_db * math.log(10.0) / 20.0)
+    except OverflowError:
+        raise ValueError(f"{amplitude_db} dB is too large an attenuation") from None
+    shunt = z0 * (k_less_1 + 2.0) / k_less_1
+    series = (z0 / 2.0) * k_less_1 * (k_less_1 + 2.0) / (k_less_1 + 1.0)
+    if not (math.isfinite(shunt) and math.isfinite(series) and series > 0):
+        raise ValueError(f"no pad for {amplitude_db} dB in {z0} ohm: out of range")
+    return Pad(Position((shunt,)), Position((series,)))
 
 
 def _shunt(ohms: float) -> _Abcd:
@@ -207,17 +218,23 @@ def tolerance(pad: Pad, z0: float, fraction: float) -> Tolerance:
 
 def dissipation(pad: Pad, z0: float, watts_in: float) -> Dissipation:
     """Watts in each part, at nominal values, for `watts_in` into the pad."""
+    if not (math.isfinite(watts_in) and watts_in > 0):
+        raise ValueError(f"the power in must be positive, not {watts_in} W")
     shunt, series = pad.shunt.ohms, pad.series.ohms
     a, b, c, d = _abcd(shunt, series, shunt)
     z_in = (a * z0 + b) / (c * z0 + d)
-    v_in = math.sqrt(watts_in * z_in)
+    # V_in squared is watts_in * z_in; each part's power is that times the
+    # square of its voltage relative to V_in, over its resistance.  Kept as
+    # products of ratios, so a large power does not overflow on the way.
     # V1 = A V2 + B I2, with I2 = V2 / z0 into the load.
-    v_out = v_in / (a + b / z0)
+    gain = 1.0 / (a + b / z0)
     return Dissipation(
-        tuple(v_in**2 / part for part in pad.shunt.parts),
+        tuple(watts_in * (z_in / part) for part in pad.shunt.parts),
         # Parallel parts share the series voltage.
-        tuple((v_in - v_out) ** 2 / part for part in pad.series.parts),
-        tuple(v_out**2 / part for part in pad.shunt.parts),
+        tuple(
+            watts_in * (z_in / part) * (1.0 - gain) ** 2 for part in pad.series.parts
+        ),
+        tuple(watts_in * (z_in / part) * gain**2 for part in pad.shunt.parts),
     )
 
 
@@ -256,6 +273,8 @@ def design(
     parallel: bool = False,
 ) -> Design:
     """The best pad from `series` values for a spec; see the module."""
+    if math.isnan(min_return_loss_db):
+        raise ValueError("the return loss spec must be a number, not NaN")
     exact = ideal(z0, amplitude_db)
     best: tuple[tuple[float, float, int], Design] | None = None
     for shunt, series_position in itertools.product(
@@ -390,8 +409,15 @@ def _print_table(
         print()
 
 
-def _positive(text: str) -> float:
+def _finite(text: str) -> float:
     value = float(text)
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"must be a finite number, not {text}")
+    return value
+
+
+def _positive(text: str) -> float:
+    value = _finite(text)
     if value <= 0:
         raise argparse.ArgumentTypeError(f"must be positive, not {text}")
     return value
@@ -436,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--min-return-loss",
-        type=float,
+        type=_finite,
         default=25.0,
         help="worst-case return loss to meet, dB (default: 25)",
     )
@@ -449,13 +475,16 @@ def main(argv: list[str] | None = None) -> int:
         help="also consider two parts in parallel for each position",
     )
     args = parser.parse_args(argv)
-    _print_table(
-        args.impedance,
-        args.db,
-        args.series,
-        tolerance_fraction=args.tolerance,
-        min_return_loss_db=args.min_return_loss,
-        watts_in=args.power,
-        parallel=args.parallel,
-    )
+    try:
+        _print_table(
+            args.impedance,
+            args.db,
+            args.series,
+            tolerance_fraction=args.tolerance,
+            min_return_loss_db=args.min_return_loss,
+            watts_in=args.power,
+            parallel=args.parallel,
+        )
+    except ValueError as error:
+        parser.error(str(error))
     return 0
