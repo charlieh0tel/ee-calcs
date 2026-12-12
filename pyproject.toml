@@ -29,3 +29,15 @@ dev = [
     "pytest>=9.2.0",
     "ruff",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+# statsmodels and scipy.stats ship no usable type hints.
+module = ["statsmodels.*", "scipy.*"]
+ignore_missing_imports = true
