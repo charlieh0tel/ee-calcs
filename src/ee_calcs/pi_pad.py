@@ -230,9 +230,12 @@ def _candidates(ohms: float, series: str, parallel: bool) -> list[Position]:
     if not parallel:
         return singles
     pairs = set()
-    # The smaller of a pair is from `ohms` to twice it; the larger is then
-    # near 1 / (1/ohms - 1/smaller).
-    for smaller in resistors.values_between(ohms, 2.0 * ohms, series):
+    # For an exact pair the smaller part is from `ohms` to twice it, and the
+    # larger is then 1 / (1/ohms - 1/smaller).  The first value above twice
+    # `ohms` is tried too: in a sparse series there may be none in between,
+    # and two of it in parallel can still come close (E3: 2.2 || 2.2 for 1.05).
+    beyond = resistors.neighbors(2.0 * ohms, series, 1)[-1]
+    for smaller in resistors.values_between(ohms, beyond, series):
         if smaller == ohms:
             continue
         exact = 1.0 / (1.0 / ohms - 1.0 / smaller)

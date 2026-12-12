@@ -175,6 +175,18 @@ def test_design_parallel_is_closer() -> None:
     assert error(paired) < error(single) / 10
 
 
+def test_design_parallel_in_a_sparse_series() -> None:
+    # Both ideal resistances are 1.05 ohm.  E3 has no value from 1.05 to 2.1,
+    # but 2.2 || 2.2 = 1.1 meets the spec where single parts cannot.
+    z0 = 1.05 / math.sqrt(3)
+    db = 20 * math.log10(2 + math.sqrt(3))
+    chosen = pi_pad.design(
+        z0, db, "E3", tolerance_fraction=0, min_return_loss_db=33, parallel=True
+    )
+    assert chosen.meets_spec
+    assert chosen.pad == Pad(Position((2.2, 2.2)), Position((2.2, 2.2)))
+
+
 def test_table_rows() -> None:
     rows = pi_pad.table(
         50,
