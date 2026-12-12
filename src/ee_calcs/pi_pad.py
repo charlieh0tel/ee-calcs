@@ -279,21 +279,69 @@ def design(
     return best[1]
 
 
-def _format_row(
-    label: str, pad: Pad, z0: float, tolerance_fraction: float, watts_in: float
-) -> list[str]:
-    nominal = performance(pad, z0)
-    corners = tolerance(pad, z0, tolerance_fraction)
-    low, high = corners.insertion_loss_db
-    watts = dissipation(pad, z0, watts_in)
+@dataclass(frozen=True)
+class Row:
+    """One pad of a table: the ideal pad, or the design from one series."""
+
+    # "ideal", or the series' name.
+    label: str
+    pad: Pad
+    # False when no candidate from the series meets the spec; the ideal pad
+    # always does.
+    meets_spec: bool
+    nominal: Performance
+    tolerance: Tolerance
+    dissipation: Dissipation
+
+
+def table(
+    z0: float,
+    amplitude_db: float,
+    series: Sequence[str],
+    *,
+    tolerance_fraction: float,
+    min_return_loss_db: float,
+    watts_in: float,
+    parallel: bool = False,
+) -> list[Row]:
+    """The ideal pad for an attenuation, then the design from each series."""
+    pads = [("ideal", ideal(z0, amplitude_db), True)]
+    for name in series:
+        chosen = design(
+            z0,
+            amplitude_db,
+            name,
+            tolerance_fraction=tolerance_fraction,
+            min_return_loss_db=min_return_loss_db,
+            parallel=parallel,
+        )
+        pads.append((name, chosen.pad, chosen.meets_spec))
+    return [
+        Row(
+            label,
+            pad,
+            meets_spec,
+            performance(pad, z0),
+            tolerance(pad, z0, tolerance_fraction),
+            dissipation(pad, z0, watts_in),
+        )
+        for label, pad, meets_spec in pads
+    ]
+
+
+def _format_row(row: Row) -> list[str]:
+    label = row.label if row.meets_spec else f"{row.label}!"
+    low, high = row.tolerance.insertion_loss_db
+    watts = row.dissipation
 
     def power(parts: tuple[float, ...]) -> str:
         return "+".join(f"{part:.3g}" for part in parts)
 
     first = (
-        f"  {label:5s} shunt {pad.shunt!s:12s} series {pad.series!s:12s}"
-        f" IL {nominal.insertion_loss_db:6.3f} dB ({low:.3f} to {high:.3f})"
-        f"  RL {nominal.return_loss_db:5.1f} dB (worst {corners.return_loss_db:.1f})"
+        f"  {label:5s} shunt {row.pad.shunt!s:12s} series {row.pad.series!s:12s}"
+        f" IL {row.nominal.insertion_loss_db:6.3f} dB ({low:.3f} to {high:.3f})"
+        f"  RL {row.nominal.return_loss_db:5.1f} dB"
+        f" (worst {row.tolerance.return_loss_db:.1f})"
     )
     second = (
         f"        Pd W: shunt in {power(watts.shunt_in)},"
@@ -321,19 +369,16 @@ def _print_table(
     print()
     for pad_db in pad_dbs:
         print(f"{pad_db:g} dB:")
-        rows = [("ideal", ideal(z0, pad_db))]
-        for name in series:
-            chosen = design(
-                z0,
-                pad_db,
-                name,
-                tolerance_fraction=tolerance_fraction,
-                min_return_loss_db=min_return_loss_db,
-                parallel=parallel,
-            )
-            rows.append((name if chosen.meets_spec else f"{name}!", chosen.pad))
-        for label, pad in rows:
-            for line in _format_row(label, pad, z0, tolerance_fraction, watts_in):
+        for row in table(
+            z0,
+            pad_db,
+            series,
+            tolerance_fraction=tolerance_fraction,
+            min_return_loss_db=min_return_loss_db,
+            watts_in=watts_in,
+            parallel=parallel,
+        ):
+            for line in _format_row(row):
                 print(line)
         print()
 
