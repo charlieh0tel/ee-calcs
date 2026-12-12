@@ -289,8 +289,9 @@ class Row:
     # "ideal", or the series' name.
     label: str
     pad: Pad
-    # False when no candidate from the series meets the spec; the ideal pad
-    # always does.
+    # Whether the worst-case return loss meets the spec.  A design misses it
+    # only when no candidate from its series meets it; the ideal pad misses
+    # it when the tolerance is too loose for any pad.
     meets_spec: bool
     nominal: Performance
     tolerance: Tolerance
@@ -308,7 +309,7 @@ def table(
     parallel: bool = False,
 ) -> list[Row]:
     """The ideal pad for an attenuation, then the design from each series."""
-    pads = [("ideal", ideal(z0, amplitude_db), True)]
+    pads = [("ideal", ideal(z0, amplitude_db))]
     for name in series:
         chosen = design(
             z0,
@@ -318,18 +319,21 @@ def table(
             min_return_loss_db=min_return_loss_db,
             parallel=parallel,
         )
-        pads.append((name, chosen.pad, chosen.meets_spec))
-    return [
-        Row(
-            label,
-            pad,
-            meets_spec,
-            performance(pad, z0),
-            tolerance(pad, z0, tolerance_fraction),
-            dissipation(pad, z0, watts_in),
+        pads.append((name, chosen.pad))
+    rows = []
+    for label, pad in pads:
+        corners = tolerance(pad, z0, tolerance_fraction)
+        rows.append(
+            Row(
+                label,
+                pad,
+                corners.return_loss_db >= min_return_loss_db,
+                performance(pad, z0),
+                corners,
+                dissipation(pad, z0, watts_in),
+            )
         )
-        for label, pad, meets_spec in pads
-    ]
+    return rows
 
 
 def _format_row(row: Row) -> list[str]:
@@ -341,7 +345,7 @@ def _format_row(row: Row) -> list[str]:
         return "+".join(f"{part:.3g}" for part in parts)
 
     first = (
-        f"  {label:5s} shunt {row.pad.shunt!s:12s} series {row.pad.series!s:12s}"
+        f"  {label:6s} shunt {row.pad.shunt!s:12s} series {row.pad.series!s:12s}"
         f" IL {row.nominal.insertion_loss_db:6.3f} dB ({low:.3f} to {high:.3f})"
         f"  RL {row.nominal.return_loss_db:5.1f} dB"
         f" (worst {row.tolerance.return_loss_db:.1f})"
@@ -403,8 +407,9 @@ def _percent(text: str) -> float:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Design pi pads from standard resistors.",
-        epilog="A series marked ! has no candidate meeting the return loss spec;"
-        " it shows the one with the best worst-case return loss.",
+        epilog="A row marked ! misses the return loss spec.  For a series, no"
+        " candidate meets it, and the row shows the one with the best worst-case"
+        " return loss.",
     )
     parser.add_argument(
         "--impedance", type=_positive, default=50.0, help="ohms (default: 50)"

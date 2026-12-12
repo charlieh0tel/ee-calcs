@@ -211,18 +211,32 @@ def test_table_rows() -> None:
     assert e96.dissipation == pi_pad.dissipation(e96.pad, 50, 2)
 
 
+def test_table_ideal_can_miss_the_spec() -> None:
+    # At 50%, even the ideal 6 dB pad's worst case is 11.8 dB of return loss.
+    (row,) = pi_pad.table(
+        50,
+        20 * math.log10(2),
+        [],
+        tolerance_fraction=0.5,
+        min_return_loss_db=25,
+        watts_in=1,
+    )
+    assert row.tolerance.return_loss_db == pytest.approx(11.80, abs=0.01)
+    assert not row.meets_spec
+
+
 def test_table(capsys: pytest.CaptureFixture[str]) -> None:
     assert pi_pad.main(["--db", "10", "--series", "E24"]) == 0
     out = capsys.readouterr().out
     assert "parts +/-1%; spec: worst-case RL >= 25 dB; 1 W in." in out
-    assert "  E24   shunt 91           series 68           IL 10.054 dB" in out
+    assert "  E24    shunt 91           series 68           IL 10.054 dB" in out
     assert "Pd W: shunt in 0.524, series 0.323, shunt out 0.0543" in out
 
 
 def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
     argv = ["--db", "10", "--series", "E6", "--min-return-loss", "60"]
     assert pi_pad.main(argv) == 0
-    assert "  E6!   shunt" in capsys.readouterr().out
+    assert "  E6!    shunt" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
