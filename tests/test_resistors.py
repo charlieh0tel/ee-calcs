@@ -60,4 +60,3 @@ def test_available_series() -> None:
 )
 def test_below_one(value: float, series: str, expected: float) -> None:
     assert resistors.closest_value(value, series) == pytest.approx(expected)
-
