@@ -1,17 +1,31 @@
-# Tooling only. This repo is a collection of standalone scripts, not a package:
-# each script carries its own PEP 723 dependency header and runs via
-# `#!/usr/bin/env -S uv run --script`. This file exists to pin the dev tooling.
-
 [project]
 name = "ee-calcs"
-version = "0"
-# Deliberately permissive: this file only hosts the dev tooling, which is a
-# standalone ruff binary. The real version floor is per-script, declared in
-# each script's PEP 723 header. Pinning 3.13 here breaks CI runners on 3.12.
-requires-python = ">=3.9"
+version = "0.1.0"
+description = "EE calculators"
+readme = "README.md"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+dependencies = [
+    # can_timing.
+    "python-can>=4.5",
+    "numpy>=2.0",
+    # regress.
+    "scipy>=1.14",
+    "statsmodels>=0.14",
+]
 
-[tool.uv]
-package = false
+[project.scripts]
+can_timing = "ee_calcs.can_timing:main"
+pi_pad = "ee_calcs.pi_pad:main"
+
+[build-system]
+requires = ["uv_build>=0.13.2,<0.14"]
+build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["ruff>=0.14"]
+dev = [
+    "matplotlib",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff",
+]
