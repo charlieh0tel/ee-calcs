@@ -9,6 +9,8 @@
   --bad: #b3261e;
   --bad-bg: #fbe9e7;
   --miss-bg: #fff4dc;
+  --warn: #8a5a00;
+  --shadow: rgba(0, 0, 0, 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,6 +24,8 @@
     --bad: #ff8a80;
     --bad-bg: #3b1d1b;
     --miss-bg: #352c16;
+    --warn: #f0c36b;
+    --shadow: rgba(0, 0, 0, 0.6);
   }
 }
 
@@ -42,11 +46,11 @@ h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 a { color: var(--accent); }
 
 .schematic { margin: 1rem 0; color: var(--muted); }
-.schematic svg { width: 15rem; height: auto; }
+.schematic svg { width: 20rem; max-width: 100%; height: auto; }
 
 form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
   gap: 0.75rem 1rem;
   padding: 1rem;
   background: var(--panel);
@@ -54,7 +58,6 @@ form {
 }
 
 label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; color: var(--muted); }
-label:first-child { grid-column: span 2; }
 input:not([type=checkbox]) {
   font: inherit;
   font-size: 1rem;
@@ -67,7 +70,11 @@ input:not([type=checkbox]) {
 }
 input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-fieldset { grid-column: span 2; margin: 0; padding: 0; border: 0; }
+fieldset { margin: 0; padding: 0; border: 0; }
+@media (min-width: 40rem) {
+  label:first-child, fieldset { grid-column: span 2; }
+}
+input:disabled { opacity: 0.6; }
 legend { font-size: 0.85rem; color: var(--muted); padding: 0; margin-bottom: 0.3rem; }
 #series { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; }
 label.check { flex-direction: row; align-items: center; gap: 0.35rem; color: var(--fg); font-size: 0.95rem; }
@@ -75,19 +82,39 @@ label.check { flex-direction: row; align-items: center; gap: 0.35rem; color: var
 #status { min-height: 1.5em; color: var(--muted); }
 #status.error { color: var(--bad); }
 
-.scroll { overflow-x: auto; }
+/* Shadows at an edge with more table past it. */
+.scroll {
+  overflow-x: auto;
+  position: relative;
+  margin-bottom: 1rem;
+  background:
+    linear-gradient(to right, var(--bg) 30%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 30%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, var(--shadow), transparent) left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, var(--shadow), transparent) right / 0.75rem 100% no-repeat scroll;
+}
+caption { text-align: left; font-size: 1.1rem; font-weight: 600; padding: 0.5rem 0; }
+#results { transition: opacity 0.15s; }
+#results.stale { opacity: 0.35; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.3rem 0.6rem; text-align: right; white-space: nowrap; }
 thead th { font-size: 0.8rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--rule); }
 thead tr:first-child th { border-bottom: 0; padding-bottom: 0; text-align: center; }
 colgroup { border-left: 1px solid var(--rule); }
 tbody tr { border-bottom: 1px solid var(--rule); }
-td.label { text-align: left; font-weight: 600; }
-tr.ideal td { color: var(--muted); font-style: italic; }
-tr.miss { background: var(--miss-bg); }
+tbody th { text-align: left; position: sticky; left: 0; background: var(--bg); }
+tr.ideal td, tr.ideal th { color: var(--muted); font-style: italic; }
+tr.miss td, tr.miss th { background: var(--miss-bg); }
+td.verdict { text-align: left; }
+.warn { color: var(--warn); font-weight: 600; }
+.mark { margin-left: 0.2rem; }
+.key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--muted); }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
 .bad { color: var(--bad); font-weight: 600; }
-td.bad, span.bad { background: var(--bad-bg); border-radius: 3px; padding: 0 0.2rem; }
-.miss-tag { color: var(--bad); font-weight: 700; margin-left: 0.2rem; }
+td.num.bad, span.bad { background: var(--bad-bg); border-radius: 3px; padding: 0 0.2rem; }
 
 .notes { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; max-width: 46rem; }
 .notes h2 { color: var(--fg); }

@@ -5,20 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pi-pad attenuators</title>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 8h3l1.5-4 2 8 2-8 2 8 1.5-4h2' fill='none' stroke='%231f5f8b' stroke-width='1.6'/%3E%3C/svg%3E">
 <script type="module" src="pi_pad.js"></script>
 </head>
 <body>
 <header>
   <h1>Pi-pad attenuators</h1>
-  <p class="lede">Pads built from standard resistors, judged as built between
-  a source and a load of the system impedance: insertion loss, return loss
-  (the worse port), both again over the parts' tolerance, and each part's
-  dissipation.</p>
+  <p class="lede">Pick standard resistors for a pi pad, and see how the pad
+  does as built: its loss and match, over the parts' tolerance, and the power
+  in each part.</p>
 </header>
 
 <main>
   <figure class="schematic" aria-label="Pi pad: a shunt resistor at each port and a series resistor between them">
     <svg viewBox="0 0 260 110" role="img">
+      <title>Pi pad: shunt in, series, shunt out</title>
       <g fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M10 20 H100 M160 20 H250 M10 95 H250"/>
         <path d="M100 20 l5 -7 l10 14 l10 -14 l10 14 l10 -14 l10 14 l5 -7"/>
@@ -29,7 +30,9 @@
         <circle cx="10" cy="95" r="3"/><circle cx="250" cy="95" r="3"/>
         <circle cx="50" cy="20" r="2.5"/><circle cx="210" cy="20" r="2.5"/>
         <circle cx="50" cy="95" r="2.5"/><circle cx="210" cy="95" r="2.5"/></g>
-      <g font-size="11" fill="currentColor">
+      <g font-size="12" fill="currentColor">
+        <text x="10" y="60" text-anchor="middle">in</text>
+        <text x="250" y="60" text-anchor="middle">out</text>
         <text x="130" y="9" text-anchor="middle">series</text>
         <text x="62" y="62">shunt in</text>
         <text x="198" y="62" text-anchor="end">shunt out</text>
@@ -38,8 +41,9 @@
   </figure>
 
   <form id="inputs" autocomplete="off">
-    <label>Attenuation, dB
-      <input name="db" value="1 2 3 6 9 10 20" spellcheck="false">
+    <label>Attenuations, dB (a list)
+      <input name="db" value="1 2 3 6 9 10 20" spellcheck="false"
+        placeholder="e.g. 3 6 10">
     </label>
     <label>Impedance, &Omega;
       <input name="z0" type="number" value="50" min="0" step="any">
@@ -47,7 +51,7 @@
     <label>Tolerance, %
       <input name="tol" type="number" value="1" min="0" max="99" step="any">
     </label>
-    <label>Worst-case RL spec, dB
+    <label>Min return loss, worst case, dB
       <input name="rl" type="number" value="25" step="any">
     </label>
     <label>Power in, W
@@ -65,23 +69,35 @@
     </label>
   </form>
 
-  <p id="status" role="status">Loading Python&hellip;</p>
+  <p id="status" role="status">Loading Python (a few seconds)&hellip;</p>
+  <p class="key" aria-hidden="true">
+    <span><b class="bad">&#10007; misses</b> worst-case RL below the spec</span>
+    <span><b class="warn">&#9670;</b> target outside the IL range</span>
+    <span><b class="bad">&#9660;</b> RL below the spec</span>
+    <span><b class="bad">&#9650;</b> over the part rating</span>
+  </p>
   <div id="results"></div>
 
   <section class="notes">
     <h2>Reading the tables</h2>
     <ul>
-      <li><b>IL</b>: insertion loss, nominal, and its range over every corner
-        of the parts' tolerance.</li>
-      <li><b>RL</b>: return loss of the worse port, nominal, and its worst
-        case over the corners.</li>
-      <li><b>Pd</b>: each part's dissipation at nominal values; parallel
-        parts are listed separately. Values over the part rating are marked;
-        no derating is applied.</li>
-      <li>From each series, the pad whose worst-case RL meets the spec with
-        the least worst-case attenuation error. A series marked
-        <span class="miss-tag">!</span> has no pad that meets the spec; it
-        shows the one with the best worst-case RL.</li>
+      <li>Each table starts with the <b>ideal</b> pad, the exact resistances:
+        the target, not parts you can buy. Each row after it is the best pad
+        from one E series.</li>
+      <li>The <b>corners</b> of the tolerance are every combination of each
+        part at its low or high limit; they bound the loss and the match.</li>
+      <li><b>IL</b>: insertion loss, nominal; its error from the target; and
+        its range over the corners.</li>
+      <li><b>RL</b>: return loss of the worse port, nominal and worst case.</li>
+      <li><b>Pd</b>: each part's dissipation at nominal values, parallel
+        parts listed apart. No derating is applied.</li>
+      <li>From each series, among the candidates searched (standard values
+        near each ideal resistance, and with parallel on, pairs), the pad
+        whose worst-case RL meets the spec with the least worst-case IL
+        error. If none meets the spec, the one with the best worst-case
+        RL.</li>
+      <li>The inputs are kept in the page's address: copy it to share a
+        design.</li>
     </ul>
     <p>This page runs the <code>ee_calcs</code> Python package from
     <a href="https://github.com/charlieh0tel/ee-calcs">ee-calcs</a> in the
