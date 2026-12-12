@@ -36,7 +36,16 @@ def test_series_values() -> None:
 
 
 def test_table(capsys: pytest.CaptureFixture[str]) -> None:
-    assert pi_pad.main() == 0
+    assert pi_pad.main([]) == 0
     out = capsys.readouterr().out
     assert "3 dB:\n       R_shunt=292.402 R_series=17.615;" in out
     assert "  E24  R_shunt=300.000 R_series=18.000;" in out
+
+
+def test_options(capsys: pytest.CaptureFixture[str]) -> None:
+    argv = ["--impedance", "75", "--db", "6", "--series", "", "E12"]
+    assert pi_pad.main(argv) == 0
+    out = capsys.readouterr().out
+    assert "6 dB:\n       R_shunt=225.7" in out
+    assert "  E12  R_shunt=220.000 R_series=56.000;" in out
+    assert "3 dB:" not in out
