@@ -4,6 +4,8 @@
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const SERIES = ["E3", "E6", "E12", "E24", "E48", "E96", "E192"];
 const DEFAULT_SERIES = ["E24", "E96"];
+// The design runs on the page's thread; this keeps a long list from hanging it.
+const MAX_ATTENUATIONS = 20;
 
 // Rows as plain data; an infinite return loss (a perfect match) is None.
 const GLUE = `
@@ -53,7 +55,9 @@ def run(params):
                 for row in rows
             ],
         })
-    return json.dumps(tables)
+    # allow_nan=False: a NaN or infinity here is a bug; say so, rather than
+    # hand JavaScript JSON it cannot parse.
+    return json.dumps(tables, allow_nan=False)
 `;
 
 const form = document.getElementById("inputs");
@@ -111,6 +115,9 @@ function params() {
   if (db.length === 0 || db.some((v) => !Number.isFinite(v) || v <= 0)) {
     throw new Error("Attenuations must be positive numbers, in dB.");
   }
+  if (db.length > MAX_ATTENUATIONS) {
+    throw new Error(`At most ${MAX_ATTENUATIONS} attenuations at a time.`);
+  }
   const series = checkedSeries();
   if (series.length === 0) throw new Error("Pick at least one series.");
   return {
@@ -120,13 +127,9 @@ function params() {
     tol: number("tol", (v) => v >= 0 && v < 100, "The tolerance must be from 0 to 100%.") / 100,
     rl: number("rl", () => true, "The return loss spec must be a number."),
     power: number("power", (v) => v > 0, "The power in must be positive."),
+    rating: number("rating", (v) => v > 0, "The part rating must be positive."),
     parallel: form.elements.parallel.checked,
   };
-}
-
-function rating() {
-  const value = Number(form.elements.rating.value);
-  return Number.isFinite(value) && value > 0 ? value : Infinity;
 }
 
 function ohms(value, exact) {
@@ -235,7 +238,7 @@ function update() {
     requestAnimationFrame(() =>
       setTimeout(() => {
         try {
-          render(JSON.parse(run(JSON.stringify(p))), p.rl, rating());
+          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating);
           status.textContent = "";
         } catch (error) {
           status.textContent = String(error.message).trim().split("\n").pop();
@@ -253,7 +256,9 @@ async function start() {
   try {
     const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);
     const pyodide = await loadPyodide({ indexURL: PYODIDE });
-    const wheel = (await (await fetch("wheel.txt")).text()).trim();
+    const named = await fetch("wheel.txt");
+    if (!named.ok) throw new Error(`wheel.txt: ${named.status}`);
+    const wheel = (await named.text()).trim();
     const [, archive] = await Promise.all([
       pyodide.loadPackage("numpy"),
       fetch(wheel).then((response) => {
