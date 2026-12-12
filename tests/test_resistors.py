@@ -84,3 +84,25 @@ def test_neighbors() -> None:
     assert resistors.neighbors(96.25, "E24") == [82.0, 91.0, 100.0, 110.0]
     assert resistors.neighbors(100, "E24", 1) == [100.0, 110.0]
     assert resistors.neighbors(0.0123, "E12", 1) == [0.012, 0.015]
+
+
+def test_neighbors_count() -> None:
+    assert resistors.neighbors(1, "E3", 7) == [
+        0.01,
+        0.022,
+        0.047,
+        0.1,
+        0.22,
+        0.47,
+        1.0,
+        2.2,
+        4.7,
+        10.0,
+        22.0,
+        47.0,
+        100.0,
+        220.0,
+    ]
+    for count in (0, -1):
+        with pytest.raises(ValueError):
+            resistors.neighbors(1, "E3", count)

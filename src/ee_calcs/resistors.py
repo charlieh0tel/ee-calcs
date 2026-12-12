@@ -457,8 +457,12 @@ def neighbors(value: float, series: str = "E48", count: int = 2) -> list[float]:
     """The `count` series values at or below `value` and the `count` above it."""
     if value <= 0:
         raise ValueError(f"a resistance must be positive, not {value}")
-    # Two decades either way holds `count` values on each side for any series.
-    candidates = values_between(value / 100.0, value * 100.0, series)
+    if count < 1:
+        raise ValueError(f"count must be at least 1, not {count}")
+    # E3, the sparsest series, has 3 values a decade; a decade more either way
+    # than that needs holds `count` values on each side.
+    span = 10.0 ** (math.ceil(count / 3) + 1)
+    candidates = values_between(value / span, value * span, series)
     below = [v for v in candidates if v <= value][-count:]
     above = [v for v in candidates if v > value][:count]
     return below + above
