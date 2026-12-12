@@ -52,3 +52,12 @@ def test_available_series() -> None:
         "E96",
         "E192",
     ]
+
+
+@pytest.mark.parametrize(
+    ("value", "series", "expected"),
+    [(0.5, "E12", 0.47), (0.047, "E12", 0.047), (0.0123, "E96", 0.0124)],
+)
+def test_below_one(value: float, series: str, expected: float) -> None:
+    assert resistors.closest_value(value, series) == pytest.approx(expected)
+
