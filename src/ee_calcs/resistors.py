@@ -1,5 +1,6 @@
 # Resistor E-series values.
 
+import math
 from collections.abc import Callable, KeysView
 
 import numpy as np
@@ -430,7 +431,7 @@ def closest_value(
     value: float, series: str = "E48", error_fn: ErrorFunction = _relative_error
 ) -> float:
     values = _E_SERIES[series]
-    power = int(np.log10(value))
+    power = math.floor(math.log10(value))
     fraction = value / 10.0**power
     assert fraction >= 1.0 and fraction < 10.0
     return float(values[error_fn(fraction, values).argmin()]) * 10.0**power
