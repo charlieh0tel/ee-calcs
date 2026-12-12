@@ -440,8 +440,8 @@ def closest_value(
 
 def values_between(low: float, high: float, series: str = "E48") -> list[float]:
     """The series' values from `low` to `high` ohms, inclusive, ascending."""
-    if not 0 < low <= high:
-        raise ValueError(f"need 0 < low <= high, not {low}, {high}")
+    if not 0 < low <= high < math.inf:
+        raise ValueError(f"need 0 < low <= high, finite, not {low}, {high}")
     decade_values = _E_SERIES[series]
     result = []
     for power in range(math.floor(math.log10(low)), math.floor(math.log10(high)) + 1):

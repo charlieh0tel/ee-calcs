@@ -78,6 +78,8 @@ def test_values_between() -> None:
 def test_values_between_rejects_bad_range() -> None:
     with pytest.raises(ValueError, match="low <= high"):
         resistors.values_between(10, 1)
+    with pytest.raises(ValueError):
+        resistors.values_between(1, float("inf"))
 
 
 def test_neighbors() -> None:

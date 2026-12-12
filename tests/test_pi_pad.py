@@ -39,6 +39,32 @@ def test_attenuation_must_be_positive(db: float) -> None:
         pi_pad.ideal(50, db)
 
 
+def test_ideal_small_attenuation() -> None:
+    # For a small x = dB ln(10) / 20, series is z0 x and shunt is 2 z0 / x.
+    x = 1e-16 * math.log(10) / 20
+    exact = pi_pad.ideal(50, 1e-16)
+    assert exact.series.ohms == pytest.approx(50 * x)
+    assert exact.shunt.ohms == pytest.approx(2 * 50 / x)
+
+
+@pytest.mark.parametrize(
+    ("z0", "db"),
+    [(0, 10), (-50, 10), (math.inf, 10), (math.nan, 10), (50, math.nan), (50, 7000)],
+)
+def test_ideal_rejects(z0: float, db: float) -> None:
+    with pytest.raises(ValueError):
+        pi_pad.ideal(z0, db)
+
+
+def test_design_rejects_out_of_range() -> None:
+    with pytest.raises(ValueError):
+        pi_pad.design(1e307, 20, "E24", tolerance_fraction=0.01, min_return_loss_db=25)
+    with pytest.raises(ValueError):
+        pi_pad.design(
+            50, 20, "E24", tolerance_fraction=0.01, min_return_loss_db=math.nan
+        )
+
+
 @pytest.mark.parametrize(
     ("shunt", "series", "loss", "return_loss"),
     # Checked by hand: Zin = 47.71 for 91/68, 50.33 for 100/68.
@@ -102,6 +128,19 @@ def test_dissipation_adds_up(db: float) -> None:
     load = 2.0 / 10 ** (db / 10)
     total = sum(watts.shunt_in) + sum(watts.series) + sum(watts.shunt_out) + load
     assert total == pytest.approx(2.0)
+
+
+def test_dissipation_large_power() -> None:
+    watts = pi_pad.dissipation(pad(150, 37.5), 50, 1e308)
+    assert watts.shunt_in[0] == pytest.approx(1e308 / 3)
+    assert watts.series[0] == pytest.approx(1e308 / 3)
+    assert watts.shunt_out[0] == pytest.approx(1e308 / 12)
+
+
+@pytest.mark.parametrize("watts", [0, -1, math.inf, math.nan])
+def test_dissipation_rejects(watts: float) -> None:
+    with pytest.raises(ValueError):
+        pi_pad.dissipation(pad(150, 37.5), 50, watts)
 
 
 def test_dissipation_10_db() -> None:
@@ -247,6 +286,10 @@ def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
         ["--impedance", "0"],
         ["--power", "0"],
         ["--tolerance", "100"],
+        ["--power", "nan"],
+        ["--impedance", "inf"],
+        ["--min-return-loss", "nan"],
+        ["--db", "7000"],
     ],
 )
 def test_options_are_checked(
@@ -254,4 +297,4 @@ def test_options_are_checked(
 ) -> None:
     with pytest.raises(SystemExit):
         pi_pad.main(option)
-    assert "must be" in capsys.readouterr().err
+    assert "error:" in capsys.readouterr().err
