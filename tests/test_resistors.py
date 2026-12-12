@@ -52,3 +52,11 @@ def test_available_series() -> None:
         "E96",
         "E192",
     ]
+
+
+@pytest.mark.parametrize(
+    ("value", "series", "expected"),
+    [(9.9, "E24", 10.0), (9800, "E12", 10000), (9.5, "E24", 9.1)],
+)
+def test_rounds_up_a_decade(value: float, series: str, expected: float) -> None:
+    assert resistors.closest_value(value, series) == pytest.approx(expected)
