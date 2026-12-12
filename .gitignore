@@ -12,3 +12,6 @@ __pycache__
 
 # Generated PDFs and figures
 *.pdf
+.ruff_cache
+.mypy_cache
+.pytest_cache

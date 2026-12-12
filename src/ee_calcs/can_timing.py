@@ -1,9 +1,3 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.13"
-# dependencies = ["python-can"]
-# ///
-
 import argparse
 import contextlib
 import sys

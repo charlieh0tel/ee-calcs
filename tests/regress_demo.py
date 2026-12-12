@@ -1,12 +1,6 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.13"
-# dependencies = ["matplotlib", "numpy", "scipy", "statsmodels"]
-# ///
-
 import matplotlib.pyplot as plt
 import numpy as np
-from regress import ols_linregress, robust_linregress
+from ee_calcs.regress import ols_linregress, robust_linregress
 
 if __name__ == "__main__":
     # Example usage:
