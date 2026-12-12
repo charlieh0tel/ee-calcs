@@ -175,6 +175,30 @@ def test_design_parallel_is_closer() -> None:
     assert error(paired) < error(single) / 10
 
 
+def test_table_rows() -> None:
+    rows = pi_pad.table(
+        50,
+        10,
+        ["E96", "E6"],
+        tolerance_fraction=0.01,
+        min_return_loss_db=45,
+        watts_in=2,
+    )
+    assert [row.label for row in rows] == ["ideal", "E96", "E6"]
+    assert [row.meets_spec for row in rows] == [True, True, False]
+    ideal, e96, _ = rows
+    assert ideal.pad == pi_pad.ideal(50, 10)
+    assert (
+        e96.pad
+        == pi_pad.design(
+            50, 10, "E96", tolerance_fraction=0.01, min_return_loss_db=45
+        ).pad
+    )
+    assert e96.nominal == pi_pad.performance(e96.pad, 50)
+    assert e96.tolerance == pi_pad.tolerance(e96.pad, 50, 0.01)
+    assert e96.dissipation == pi_pad.dissipation(e96.pad, 50, 2)
+
+
 def test_table(capsys: pytest.CaptureFixture[str]) -> None:
     assert pi_pad.main(["--db", "10", "--series", "E24"]) == 0
     out = capsys.readouterr().out
