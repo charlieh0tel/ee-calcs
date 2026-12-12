@@ -1,19 +1,49 @@
-"""Pi-pad attenuators: the ideal resistors, and the nearest E-series values.
+"""Pi-pad attenuators, as built from standard resistors.
 
-uv run pi_pad
+          series
+  o---+--/\\/\\/--+---o
+      |          |
+    shunt      shunt
+      |          |
+  o---+----------+---o
+
+A pad is judged as built, between a source and a load of the system
+impedance `z0`:
+
+- insertion loss, against connecting the source straight to the load;
+- return loss, the worse of the two ports;
+- both again at every corner of the resistors' tolerance, each part at its
+  low or high limit independently (insertion loss and the port impedances are
+  monotonic in each resistance, so the corners bound them);
+- the power each part dissipates, for a given power into the pad.
+
+`design` picks standard values for a spec: among a few values either side of
+each ideal resistance (and, optionally, pairs of values in parallel), the pad
+whose worst-case return loss meets the spec with the least worst-case
+attenuation error.
+
+    uv run pi_pad --db 3 6 10 --series E24 E96 --tolerance 1 --power 2
 """
 
 import argparse
+import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from ee_calcs import resistors
 
-# A pad's two resistor values, in ohms, keyed "r_shunt" and "r_series".
-Pad = dict[str, float]
+# An ABCD (transmission) matrix, (A, B, C, D), of a resistive two-port.
+_Abcd = tuple[float, float, float, float]
+
+# Candidate standard values on each side of an ideal resistance.
+_NEIGHBORS = 2
+# Parallel pairs kept per position, the closest to the ideal resistance.
+_PAIRS = 6
 
 
 def K(amplitude_db: float) -> float:
+    """The voltage ratio of an attenuation in dB."""
     return float(10.0 ** (amplitude_db / 20.0))
 
 
@@ -25,64 +55,286 @@ def R_series(z0: float, K: float) -> float:
     return (z0 / 2.0) * (K - 1.0 / K)
 
 
-def Z(resistors: Pad) -> float:
-    r_shunt = resistors["r_shunt"]
-    r_series = resistors["r_series"]
-    return 1.0 / math.sqrt(1.0 / r_shunt**2 + 2.0 / (r_shunt * r_series))
+@dataclass(frozen=True)
+class Position:
+    """One resistor of the pad: a part, or parts in parallel (ohms)."""
+
+    parts: tuple[float, ...]
+
+    @property
+    def ohms(self) -> float:
+        return 1.0 / sum(1.0 / part for part in self.parts)
+
+    def __str__(self) -> str:
+        return " || ".join(format_ohms(part) for part in self.parts)
 
 
-def L_dB(resistors: Pad) -> float:
-    r_shunt = resistors["r_shunt"]
-    r_series = resistors["r_series"]
-    gamma = 2.0 * math.asinh(math.sqrt(r_series / (2.0 * r_shunt)))
-    loss = math.exp(gamma)
-    return 20.0 * math.log10(loss)
+@dataclass(frozen=True)
+class Pad:
+    """A symmetric pi pad; both shunt positions are built alike."""
+
+    shunt: Position
+    series: Position
 
 
-def ComputePad(impedance: float, amplitude_db: float, series: str | None = None) -> Pad:
+@dataclass(frozen=True)
+class Performance:
+    """A pad between a source and a load of the system impedance."""
+
+    insertion_loss_db: float
+    # The worse of the two ports; infinite for a perfect match.
+    return_loss_db: float
+
+
+@dataclass(frozen=True)
+class Tolerance:
+    """A pad's performance over the corners of its parts' tolerance."""
+
+    insertion_loss_db: tuple[float, float]  # (least, most)
+    return_loss_db: float  # the worst
+
+
+@dataclass(frozen=True)
+class Dissipation:
+    """Watts in each part, for a given power into the pad."""
+
+    shunt_in: tuple[float, ...]
+    series: tuple[float, ...]
+    shunt_out: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class Design:
+    """A pad picked for a spec, with how it does."""
+
+    pad: Pad
+    nominal: Performance
+    tolerance: Tolerance
+    # Whether the worst-case return loss meets the spec; when no candidate
+    # does, the design is the candidate with the best worst-case return loss.
+    meets_spec: bool
+
+
+def format_ohms(ohms: float) -> str:
+    """68, 1.5k, 2.2M: three significant figures, SI prefix."""
+    for scale, suffix in ((1e6, "M"), (1e3, "k")):
+        if ohms >= scale:
+            return f"{ohms / scale:.3g}{suffix}"
+    return f"{ohms:.3g}"
+
+
+def ideal(z0: float, amplitude_db: float) -> Pad:
+    """The exact pad for an attenuation in a system impedance."""
     if amplitude_db <= 0:
         raise ValueError(f"a pad's attenuation must be positive, not {amplitude_db} dB")
     k = K(amplitude_db)
-    r_shunt = R_shunt(impedance, k)
-    r_series = R_series(impedance, k)
-    if series:
-        r_shunt = resistors.closest_value(r_shunt, series)
-        r_series = resistors.closest_value(r_series, series)
-    return {"r_shunt": r_shunt, "r_series": r_series}
+    return Pad(Position((R_shunt(z0, k),)), Position((R_series(z0, k),)))
 
 
-def _relative_error(target: float, value: float) -> float:
-    return abs(target - value) / target
+def _shunt(ohms: float) -> _Abcd:
+    return (1.0, 0.0, 1.0 / ohms, 1.0)
+
+
+def _series(ohms: float) -> _Abcd:
+    return (1.0, ohms, 0.0, 1.0)
+
+
+def _cascade(first: _Abcd, second: _Abcd) -> _Abcd:
+    a1, b1, c1, d1 = first
+    a2, b2, c2, d2 = second
+    return (
+        a1 * a2 + b1 * c2,
+        a1 * b2 + b1 * d2,
+        c1 * a2 + d1 * c2,
+        c1 * b2 + d1 * d2,
+    )
+
+
+def _abcd(shunt_in: float, series: float, shunt_out: float) -> _Abcd:
+    return _cascade(_cascade(_shunt(shunt_in), _series(series)), _shunt(shunt_out))
+
+
+# A reflection this small (200 dB of return loss) is rounding error: a match.
+_PERFECT = 1e-10
+
+
+def _return_loss_db(z: float, z0: float) -> float:
+    reflection = abs((z - z0) / (z + z0))
+    return math.inf if reflection < _PERFECT else -20.0 * math.log10(reflection)
+
+
+def _performance(
+    shunt_in: float, series: float, shunt_out: float, z0: float
+) -> Performance:
+    a, b, c, d = _abcd(shunt_in, series, shunt_out)
+    insertion_loss_db = 20.0 * math.log10((a + b / z0 + c * z0 + d) / 2.0)
+    z_in = (a * z0 + b) / (c * z0 + d)
+    z_out = (d * z0 + b) / (c * z0 + a)
+    return Performance(
+        insertion_loss_db,
+        min(_return_loss_db(z_in, z0), _return_loss_db(z_out, z0)),
+    )
+
+
+def performance(pad: Pad, z0: float) -> Performance:
+    """The pad at its nominal values."""
+    return _performance(pad.shunt.ohms, pad.series.ohms, pad.shunt.ohms, z0)
+
+
+def _corners(position: Position, fraction: float) -> Iterable[float]:
+    """The position's resistance with each part at its low or high limit."""
+    limits = [(part * (1 - fraction), part * (1 + fraction)) for part in position.parts]
+    for parts in itertools.product(*limits):
+        yield 1.0 / sum(1.0 / part for part in parts)
+
+
+def tolerance(pad: Pad, z0: float, fraction: float) -> Tolerance:
+    """The pad over every corner of its parts' tolerance (0.01 is 1%)."""
+    if not 0 <= fraction < 1:
+        raise ValueError(f"a tolerance must be from 0 to 1, not {fraction}")
+    results = [
+        _performance(shunt_in, series, shunt_out, z0)
+        for shunt_in in _corners(pad.shunt, fraction)
+        for series in _corners(pad.series, fraction)
+        for shunt_out in _corners(pad.shunt, fraction)
+    ]
+    losses = [result.insertion_loss_db for result in results]
+    return Tolerance(
+        (min(losses), max(losses)),
+        min(result.return_loss_db for result in results),
+    )
+
+
+def dissipation(pad: Pad, z0: float, watts_in: float) -> Dissipation:
+    """Watts in each part, at nominal values, for `watts_in` into the pad."""
+    shunt, series = pad.shunt.ohms, pad.series.ohms
+    a, b, c, d = _abcd(shunt, series, shunt)
+    z_in = (a * z0 + b) / (c * z0 + d)
+    v_in = math.sqrt(watts_in * z_in)
+    # V1 = A V2 + B I2, with I2 = V2 / z0 into the load.
+    v_out = v_in / (a + b / z0)
+    return Dissipation(
+        tuple(v_in**2 / part for part in pad.shunt.parts),
+        # Parallel parts share the series voltage.
+        tuple((v_in - v_out) ** 2 / part for part in pad.series.parts),
+        tuple(v_out**2 / part for part in pad.shunt.parts),
+    )
+
+
+def _candidates(ohms: float, series: str, parallel: bool) -> list[Position]:
+    """Standard values either side of `ohms`; and, if `parallel`, the pairs
+    of standard values whose parallel resistance is closest to it."""
+    singles = [
+        Position((value,)) for value in resistors.neighbors(ohms, series, _NEIGHBORS)
+    ]
+    if not parallel:
+        return singles
+    pairs = set()
+    # The smaller of a pair is from `ohms` to twice it; the larger is then
+    # near 1 / (1/ohms - 1/smaller).
+    for smaller in resistors.values_between(ohms, 2.0 * ohms, series):
+        if smaller == ohms:
+            continue
+        exact = 1.0 / (1.0 / ohms - 1.0 / smaller)
+        for larger in resistors.neighbors(exact, series, 1):
+            if larger >= smaller:
+                pairs.add(Position((smaller, larger)))
+    closest = sorted(pairs, key=lambda pair: abs(pair.ohms - ohms))[:_PAIRS]
+    return singles + closest
+
+
+def design(
+    z0: float,
+    amplitude_db: float,
+    series: str,
+    *,
+    tolerance_fraction: float,
+    min_return_loss_db: float,
+    parallel: bool = False,
+) -> Design:
+    """The best pad from `series` values for a spec; see the module."""
+    exact = ideal(z0, amplitude_db)
+    best: tuple[tuple[float, float, int], Design] | None = None
+    for shunt, series_position in itertools.product(
+        _candidates(exact.shunt.ohms, series, parallel),
+        _candidates(exact.series.ohms, series, parallel),
+    ):
+        pad = Pad(shunt, series_position)
+        corners = tolerance(pad, z0, tolerance_fraction)
+        meets_spec = corners.return_loss_db >= min_return_loss_db
+        worst_error = max(
+            abs(loss - amplitude_db) for loss in corners.insertion_loss_db
+        )
+        parts = len(shunt.parts) * 2 + len(series_position.parts)
+        # Meeting the spec first; then the least worst-case attenuation error,
+        # or, short of the spec, the best return loss; then the fewest parts.
+        rank = (
+            (0.0, worst_error, parts)
+            if meets_spec
+            else (1.0, -corners.return_loss_db, parts)
+        )
+        if best is None or rank < best[0]:
+            best = (rank, Design(pad, performance(pad, z0), corners, meets_spec))
+    assert best is not None
+    return best[1]
+
+
+def _format_row(
+    label: str, pad: Pad, z0: float, tolerance_fraction: float, watts_in: float
+) -> list[str]:
+    nominal = performance(pad, z0)
+    corners = tolerance(pad, z0, tolerance_fraction)
+    low, high = corners.insertion_loss_db
+    watts = dissipation(pad, z0, watts_in)
+
+    def power(parts: tuple[float, ...]) -> str:
+        return "+".join(f"{part:.3g}" for part in parts)
+
+    first = (
+        f"  {label:5s} shunt {pad.shunt!s:12s} series {pad.series!s:12s}"
+        f" IL {nominal.insertion_loss_db:6.3f} dB ({low:.3f} to {high:.3f})"
+        f"  RL {nominal.return_loss_db:5.1f} dB (worst {corners.return_loss_db:.1f})"
+    )
+    second = (
+        f"        Pd W: shunt in {power(watts.shunt_in)},"
+        f" series {power(watts.series)}, shunt out {power(watts.shunt_out)}"
+    )
+    return [first, second]
 
 
 def _print_table(
-    impedance: float, pad_dbs: Sequence[float], series: Sequence[str]
+    z0: float,
+    pad_dbs: Sequence[float],
+    series: Sequence[str],
+    *,
+    tolerance_fraction: float,
+    min_return_loss_db: float,
+    watts_in: float,
+    parallel: bool,
 ) -> None:
-    print("                                   ")
-    print("          R_series                 ")
-    print(r"  --------/\/\/\/\---------        ")
-    print("      |              |             ")
-    print(r"      \              \             ")
-    print("      / R_shunt      / R_shunt     ")
-    print(r"      \              \             ")
-    print("      |              |             ")
-    print("      _              _             ")
+    print(
+        f"{z0:g} ohm; parts +/-{tolerance_fraction * 100:g}%;"
+        f" spec: worst-case RL >= {min_return_loss_db:g} dB; {watts_in:g} W in."
+    )
+    print("IL is insertion loss and RL return loss, nominal (worst case over")
+    print("tolerance); Pd is each part's dissipation at nominal values.")
     print()
     for pad_db in pad_dbs:
         print(f"{pad_db:g} dB:")
-        for s in series:
-            pad = ComputePad(impedance, pad_db, s)
-            r_shunt = pad["r_shunt"]
-            r_series = pad["r_series"]
-            z = Z(pad)
-            z_error = _relative_error(z, impedance)
-            l_db = L_dB(pad)
-            l_db_error = _relative_error(l_db, pad_db)
-            print(
-                f"  {s:4s} R_shunt={r_shunt:.3f} R_series={r_series:.3f};"
-                f"  Z={z:.3f} Z_err={z_error * 100.0:.2f}%;",
-                f"  L_dB={l_db:.3f} L_db_err={l_db_error * 100.0:.2f}%",
+        rows = [("ideal", ideal(z0, pad_db))]
+        for name in series:
+            chosen = design(
+                z0,
+                pad_db,
+                name,
+                tolerance_fraction=tolerance_fraction,
+                min_return_loss_db=min_return_loss_db,
+                parallel=parallel,
             )
+            rows.append((name if chosen.meets_spec else f"{name}!", chosen.pad))
+        for label, pad in rows:
+            for line in _format_row(label, pad, z0, tolerance_fraction, watts_in):
+                print(line)
         print()
 
 
@@ -93,8 +345,19 @@ def _positive(text: str) -> float:
     return value
 
 
+def _percent(text: str) -> float:
+    value = float(text)
+    if not 0 <= value < 100:
+        raise argparse.ArgumentTypeError(f"must be from 0 to 100, not {text}")
+    return value / 100.0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Print a table of pi pads.")
+    parser = argparse.ArgumentParser(
+        description="Design pi pads from standard resistors.",
+        epilog="A series marked ! has no candidate meeting the return loss spec;"
+        " it shows the one with the best worst-case return loss.",
+    )
     parser.add_argument(
         "--impedance", type=_positive, default=50.0, help="ohms (default: 50)"
     )
@@ -108,9 +371,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--series",
         nargs="+",
-        default=["", "E24", "E48", "E96", "E192"],
-        help='E series; "" is the ideal values (default: "" E24 E48 E96 E192)',
+        default=["E24", "E96"],
+        choices=list(resistors.available_series()),
+        help="E series to design from (default: E24 E96)",
+    )
+    parser.add_argument(
+        "--tolerance",
+        type=_percent,
+        default=0.01,
+        help="the parts' tolerance, percent (default: 1)",
+    )
+    parser.add_argument(
+        "--min-return-loss",
+        type=float,
+        default=25.0,
+        help="worst-case return loss to meet, dB (default: 25)",
+    )
+    parser.add_argument(
+        "--power", type=_positive, default=1.0, help="watts into the pad (default: 1)"
+    )
+    parser.add_argument(
+        "--parallel",
+        action="store_true",
+        help="also consider two parts in parallel for each position",
     )
     args = parser.parse_args(argv)
-    _print_table(args.impedance, args.db, args.series)
+    _print_table(
+        args.impedance,
+        args.db,
+        args.series,
+        tolerance_fraction=args.tolerance,
+        min_return_loss_db=args.min_return_loss,
+        watts_in=args.power,
+        parallel=args.parallel,
+    )
     return 0
