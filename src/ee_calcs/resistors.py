@@ -430,7 +430,8 @@ def available_series() -> KeysView[str]:
 def closest_value(
     value: float, series: str = "E48", error_fn: ErrorFunction = _relative_error
 ) -> float:
-    values = _E_SERIES[series]
+    # The next decade's 1.0 is a candidate too: 9.9 rounds up to 10.
+    values = np.append(_E_SERIES[series], 10.0)
     power = math.floor(math.log10(value))
     fraction = value / 10.0**power
     assert fraction >= 1.0 and fraction < 10.0
