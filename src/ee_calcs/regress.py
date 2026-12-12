@@ -1,13 +1,19 @@
+"""Ordinary and robust (Huber T) linear regression, optionally through the origin."""
+
 import numpy as np
 import statsmodels.api as sm
+from numpy.typing import ArrayLike
 from scipy import stats
 from statsmodels.robust import robust_linear_model as rlm
 from statsmodels.robust.norms import HuberT
 
+# slope, intercept, r, p (of the slope), standard error (of the slope).
+Fit = tuple[float, float, float, float, float]
 
-def ols_linregress(x, y, force_origin=False):
-    x = np.asarray(x)
-    y = np.asarray(y)
+
+def ols_linregress(x: ArrayLike, y: ArrayLike, force_origin: bool = False) -> Fit:
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
 
     if force_origin:
         # Perform regression through the origin by not including a constant
@@ -30,12 +36,20 @@ def ols_linregress(x, y, force_origin=False):
 
     r_value = np.sqrt(model.rsquared)
 
-    return slope, intercept, r_value, p_value, stderr
+    return (
+        float(slope),
+        float(intercept),
+        float(r_value),
+        float(p_value),
+        float(stderr),
+    )
 
 
-def robust_linregress(x, y, force_origin=False, t=1.345):
-    x = np.asarray(x)
-    y = np.asarray(y)
+def robust_linregress(
+    x: ArrayLike, y: ArrayLike, force_origin: bool = False, t: float = 1.345
+) -> Fit:
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.float64)
 
     if force_origin:
         # Perform regression through the origin by not including a constant
@@ -64,4 +78,10 @@ def robust_linregress(x, y, force_origin=False, t=1.345):
     z_value = slope / stderr if stderr > 0 else 0.0  # avoid division by 0
     p_value = 2 * (1 - stats.norm.cdf(np.abs(z_value)))
 
-    return slope, intercept, r_value, p_value, stderr
+    return (
+        float(slope),
+        float(intercept),
+        float(r_value),
+        float(p_value),
+        float(stderr),
+    )

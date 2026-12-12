@@ -1,38 +1,44 @@
-import numpy as np
+"""Pi-pad attenuators: the ideal resistors, and the nearest E-series values.
+
+uv run pi_pad
+"""
+
+import math
+from collections.abc import Sequence
 
 from ee_calcs import resistors
 
+# A pad's two resistor values, in ohms, keyed "r_shunt" and "r_series".
+Pad = dict[str, float]
 
-def K(amplitude_db):
-    return np.power(10.0, amplitude_db / 20.0)
+
+def K(amplitude_db: float) -> float:
+    return float(10.0 ** (amplitude_db / 20.0))
 
 
-def R_shunt(z0, K):
+def R_shunt(z0: float, K: float) -> float:
     return z0 * (K + 1.0) / (K - 1.0)
 
 
-def R_series(z0, K):
-    return (z0 / 2.0) * (K - np.reciprocal(K))
+def R_series(z0: float, K: float) -> float:
+    return (z0 / 2.0) * (K - 1.0 / K)
 
 
-def Z(resistors):
+def Z(resistors: Pad) -> float:
     r_shunt = resistors["r_shunt"]
     r_series = resistors["r_series"]
-    return np.reciprocal(
-        np.sqrt(np.reciprocal(np.square(r_shunt)) + 2.0 / (r_shunt * r_series))
-    )
+    return 1.0 / math.sqrt(1.0 / r_shunt**2 + 2.0 / (r_shunt * r_series))
 
 
-def L_dB(resistors):
+def L_dB(resistors: Pad) -> float:
     r_shunt = resistors["r_shunt"]
     r_series = resistors["r_series"]
-    gamma = 2.0 * np.arcsinh(np.sqrt(r_series / (2.0 * r_shunt)))
-    loss = np.exp(gamma)
-    l_db = 20.0 * np.log10(loss)
-    return l_db
+    gamma = 2.0 * math.asinh(math.sqrt(r_series / (2.0 * r_shunt)))
+    loss = math.exp(gamma)
+    return 20.0 * math.log10(loss)
 
 
-def ComputePad(impedance, amplitude_db, series=None):
+def ComputePad(impedance: float, amplitude_db: float, series: str | None = None) -> Pad:
     k = K(amplitude_db)
     r_shunt = R_shunt(impedance, k)
     r_series = R_series(impedance, k)
@@ -42,18 +48,13 @@ def ComputePad(impedance, amplitude_db, series=None):
     return {"r_shunt": r_shunt, "r_series": r_series}
 
 
+def _relative_error(target: float, value: float) -> float:
+    return abs(target - value) / target
 
 
-def _relative_error(target, value):
-    return np.abs(target - value) / target
-
-
-# TODO(charliehotel): pick up defaults from command line.
-def main(
-    impedance=50,
-    pad_dbs=(1, 2, 3, 6, 9, 10, 20),
-    series=("", "E24", "E48", "E96", "E192"),
-):
+def _print_table(
+    impedance: float, pad_dbs: Sequence[float], series: Sequence[str]
+) -> None:
     print("                                   ")
     print("          R_series                 ")
     print(r"  --------/\/\/\/\---------        ")
@@ -65,14 +66,14 @@ def main(
     print("      _              _             ")
     print()
     for pad_db in pad_dbs:
-        print(f"{pad_db} dB:")
+        print(f"{pad_db:g} dB:")
         for s in series:
-            resistors = ComputePad(impedance, pad_db, s)
-            r_shunt = resistors["r_shunt"]
-            r_series = resistors["r_series"]
-            z = Z(resistors)
+            pad = ComputePad(impedance, pad_db, s)
+            r_shunt = pad["r_shunt"]
+            r_series = pad["r_series"]
+            z = Z(pad)
             z_error = _relative_error(z, impedance)
-            l_db = L_dB(resistors)
+            l_db = L_dB(pad)
             l_db_error = _relative_error(l_db, pad_db)
             print(
                 f"  {s:4s} R_shunt={r_shunt:.3f} R_series={r_series:.3f};"
@@ -82,5 +83,7 @@ def main(
         print()
 
 
-if __name__ == "__main__":
-    main()
+# TODO(charliehotel): pick up defaults from command line.
+def main() -> int:
+    _print_table(50, (1, 2, 3, 6, 9, 10, 20), ("", "E24", "E48", "E96", "E192"))
+    return 0

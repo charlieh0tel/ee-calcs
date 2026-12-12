@@ -1,6 +1,9 @@
 # Resistor E-series values.
 
+from collections.abc import Callable, KeysView
+
 import numpy as np
+from numpy.typing import NDArray
 
 # E3 values (40% tolerance)
 _E3_VALUES = np.array([1.0, 2.2, 4.7])
@@ -395,7 +398,8 @@ _E192_VALUES = np.array(
     ]
 )
 
-_E_SERIES = {
+# The decade values of each E series, by name.
+_E_SERIES: dict[str, NDArray[np.float64]] = {
     "E3": _E3_VALUES,
     "E6": _E6_VALUES,
     "E12": _E12_VALUES,
@@ -406,21 +410,27 @@ _E_SERIES = {
 }
 
 
-def _relative_error(target, value):
+# Scores a candidate series value (array) against a target fraction.
+ErrorFunction = Callable[[float, NDArray[np.float64]], NDArray[np.float64]]
+
+
+def _relative_error(target: float, value: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.abs(target - value) / target
 
 
-def _absolute_error(target, value):
+def _absolute_error(target: float, value: NDArray[np.float64]) -> NDArray[np.float64]:
     return np.abs(target - value)
 
 
-def available_series():
+def available_series() -> KeysView[str]:
     return _E_SERIES.keys()
 
 
-def closest_value(value, series="E48", error_fn=_relative_error):
-    series = _E_SERIES[series]
+def closest_value(
+    value: float, series: str = "E48", error_fn: ErrorFunction = _relative_error
+) -> float:
+    values = _E_SERIES[series]
     power = int(np.log10(value))
-    fraction = value / np.power(10, power)
+    fraction = value / 10.0**power
     assert fraction >= 1.0 and fraction < 10.0
-    return series[error_fn(fraction, series).argmin()] * np.power(10, power)
+    return float(values[error_fn(fraction, values).argmin()]) * 10.0**power
