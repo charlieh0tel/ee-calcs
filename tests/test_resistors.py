@@ -68,3 +68,19 @@ def test_below_one(value: float, series: str, expected: float) -> None:
 )
 def test_rounds_up_a_decade(value: float, series: str, expected: float) -> None:
     assert resistors.closest_value(value, series) == pytest.approx(expected)
+
+
+def test_values_between() -> None:
+    assert resistors.values_between(80, 130, "E12") == [82.0, 100.0, 120.0]
+    assert resistors.values_between(470, 470, "E6") == [470.0]
+
+
+def test_values_between_rejects_bad_range() -> None:
+    with pytest.raises(ValueError, match="low <= high"):
+        resistors.values_between(10, 1)
+
+
+def test_neighbors() -> None:
+    assert resistors.neighbors(96.25, "E24") == [82.0, 91.0, 100.0, 110.0]
+    assert resistors.neighbors(100, "E24", 1) == [100.0, 110.0]
+    assert resistors.neighbors(0.0123, "E12", 1) == [0.012, 0.015]

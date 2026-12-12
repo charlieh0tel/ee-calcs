@@ -436,3 +436,29 @@ def closest_value(
     fraction = value / 10.0**power
     assert fraction >= 1.0 and fraction < 10.0
     return float(values[error_fn(fraction, values).argmin()]) * 10.0**power
+
+
+def values_between(low: float, high: float, series: str = "E48") -> list[float]:
+    """The series' values from `low` to `high` ohms, inclusive, ascending."""
+    if not 0 < low <= high:
+        raise ValueError(f"need 0 < low <= high, not {low}, {high}")
+    decade_values = _E_SERIES[series]
+    result = []
+    for power in range(math.floor(math.log10(low)), math.floor(math.log10(high)) + 1):
+        for decade_value in decade_values:
+            # Rounded, so 4.7 * 10**2 is 470.0, not 470.00000000000006.
+            value = round(float(decade_value) * 10.0**power, 12 - power)
+            if low <= value <= high:
+                result.append(value)
+    return result
+
+
+def neighbors(value: float, series: str = "E48", count: int = 2) -> list[float]:
+    """The `count` series values at or below `value` and the `count` above it."""
+    if value <= 0:
+        raise ValueError(f"a resistance must be positive, not {value}")
+    # Two decades either way holds `count` values on each side for any series.
+    candidates = values_between(value / 100.0, value * 100.0, series)
+    below = [v for v in candidates if v <= value][-count:]
+    above = [v for v in candidates if v > value][:count]
+    return below + above
