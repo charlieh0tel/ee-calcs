@@ -3,6 +3,7 @@
 uv run pi_pad
 """
 
+import argparse
 import math
 from collections.abc import Sequence
 
@@ -83,7 +84,24 @@ def _print_table(
         print()
 
 
-# TODO(charliehotel): pick up defaults from command line.
-def main() -> int:
-    _print_table(50, (1, 2, 3, 6, 9, 10, 20), ("", "E24", "E48", "E96", "E192"))
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Print a table of pi pads.")
+    parser.add_argument(
+        "--impedance", type=float, default=50.0, help="ohms (default: 50)"
+    )
+    parser.add_argument(
+        "--db",
+        type=float,
+        nargs="+",
+        default=[1, 2, 3, 6, 9, 10, 20],
+        help="attenuations, dB (default: 1 2 3 6 9 10 20)",
+    )
+    parser.add_argument(
+        "--series",
+        nargs="+",
+        default=["", "E24", "E48", "E96", "E192"],
+        help='E series; "" is the ideal values (default: "" E24 E48 E96 E192)',
+    )
+    args = parser.parse_args(argv)
+    _print_table(args.impedance, args.db, args.series)
     return 0
