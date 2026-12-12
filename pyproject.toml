@@ -3,7 +3,7 @@
 # `#!/usr/bin/env -S uv run --script`. This file exists to pin the dev tooling.
 
 [project]
-name = "ee-stuff"
+name = "ee-calcs"
 version = "0"
 # Deliberately permissive: this file only hosts the dev tooling, which is a
 # standalone ruff binary. The real version floor is per-script, declared in

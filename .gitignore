@@ -1,7 +1,5 @@
 __pycache__
 .venv
-*.kicad_prl
-*.kicad_sch-bak
 *.bak
 
 # LaTeX build artifacts
