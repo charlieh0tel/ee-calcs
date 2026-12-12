@@ -40,6 +40,8 @@ def L_dB(resistors: Pad) -> float:
 
 
 def ComputePad(impedance: float, amplitude_db: float, series: str | None = None) -> Pad:
+    if amplitude_db <= 0:
+        raise ValueError(f"a pad's attenuation must be positive, not {amplitude_db} dB")
     k = K(amplitude_db)
     r_shunt = R_shunt(impedance, k)
     r_series = R_series(impedance, k)
@@ -84,14 +86,21 @@ def _print_table(
         print()
 
 
+def _positive(text: str) -> float:
+    value = float(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be positive, not {text}")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print a table of pi pads.")
     parser.add_argument(
-        "--impedance", type=float, default=50.0, help="ohms (default: 50)"
+        "--impedance", type=_positive, default=50.0, help="ohms (default: 50)"
     )
     parser.add_argument(
         "--db",
-        type=float,
+        type=_positive,
         nargs="+",
         default=[1, 2, 3, 6, 9, 10, 20],
         help="attenuations, dB (default: 1 2 3 6 9 10 20)",

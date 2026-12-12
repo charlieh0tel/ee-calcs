@@ -49,3 +49,20 @@ def test_options(capsys: pytest.CaptureFixture[str]) -> None:
     assert "6 dB:\n       R_shunt=225.7" in out
     assert "  E12  R_shunt=220.000 R_series=56.000;" in out
     assert "3 dB:" not in out
+
+
+@pytest.mark.parametrize("db", [0, -3])
+def test_attenuation_must_be_positive(db: float) -> None:
+    with pytest.raises(ValueError, match="must be positive"):
+        pi_pad.ComputePad(50, db)
+
+
+@pytest.mark.parametrize(
+    "option", [["--db", "0"], ["--db", "-3"], ["--impedance", "0"]]
+)
+def test_options_must_be_positive(
+    option: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        pi_pad.main(option)
+    assert "must be positive" in capsys.readouterr().err
