@@ -22,7 +22,7 @@ each ideal resistance (and, optionally, pairs of values in parallel), the pad
 whose worst-case return loss meets the spec with the least worst-case
 attenuation error.
 
-    uv run pi_pad --db 3 6 10 --series E24 E96 --tolerance 1 --power 2
+    uv run pads --db 3 6 10 --series E24 E96 --tolerance 1 --power 2
 """
 
 import argparse

@@ -15,7 +15,7 @@ version() { sha256sum "$1" | cut -c1-12; }
   cd _site
   wheel=$(cat wheel.txt)
   echo "$wheel?v=$(version "$wheel")" > wheel.txt
-  for asset in pi_pad.js style.css; do
+  for asset in pads.js style.css; do
     sed -i "s|\"$asset\"|\"$asset?v=$(version "$asset")\"|" ./*.html
   done
 )

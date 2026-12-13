@@ -1,4 +1,4 @@
-// Runs ee_calcs.pi_pad in the browser: Pyodide and numpy from the CDN, the
+// Runs ee_calcs.pads in the browser: Pyodide and numpy from the CDN, the
 // package from the wheel built beside this page (named in wheel.txt).
 
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
@@ -12,7 +12,7 @@ const GLUE = `
 import json
 import math
 
-from ee_calcs import pi_pad
+from ee_calcs import pads
 
 
 def _db(value):
@@ -23,7 +23,7 @@ def run(params):
     p = json.loads(params)
     tables = []
     for db in p["db"]:
-        rows = pi_pad.table(
+        rows = pads.table(
             p["z0"],
             db,
             p["series"],

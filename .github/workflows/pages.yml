@@ -1,4 +1,4 @@
-# Publishes web/ (the pi_pad page) with the package's wheel, which the page
+# Publishes web/ (the pads page) with the package's wheel, which the page
 # loads into Pyodide.
 name: Pages
 
