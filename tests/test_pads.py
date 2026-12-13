@@ -238,10 +238,67 @@ def test_design_prefers_attenuation_within_spec() -> None:
 
 def test_design_return_loss_spec_wins() -> None:
     # Asking for 40 dB of return loss rules 91/68 out.
-    chosen = pads.design(50, 10, "E24", tolerance_fraction=0.01, min_return_loss_db=40)
+    chosen = pads.design(
+        50,
+        10,
+        "E24",
+        tolerance_fraction=0.01,
+        min_return_loss_db=40,
+        max_loss_error_db=math.inf,
+    )
     assert chosen.meets_spec
     assert chosen.tolerance.return_loss_db >= 40
     assert chosen.pad.shunt.parts != (91.0,)
+
+
+def test_design_loss_error_spec() -> None:
+    # The only E24 pi pads with 40 dB of return loss stray 0.46 dB at 10 dB:
+    # short of the spec, the least error among them.
+    chosen = pads.design(50, 10, "E24", tolerance_fraction=0.01, min_return_loss_db=40)
+    assert not chosen.meets_spec
+    assert chosen.tolerance.return_loss_db >= 40
+    assert (chosen.pad.shunt.parts, chosen.pad.series.parts) == ((100.0,), (68.0,))
+
+
+def test_design_loss_error_spec_earns_a_pair() -> None:
+    # E12 at 10 dB: single parts stray 0.46 dB.  A pair that meets the error
+    # spec is used however little it improves.
+    def chosen(max_error: float) -> pads.Design:
+        return pads.design(
+            50,
+            10,
+            "E12",
+            tolerance_fraction=0.01,
+            min_return_loss_db=25,
+            parallel=True,
+            min_pair_improvement_db=10,
+            max_loss_error_db=max_error,
+        )
+
+    assert parts(chosen(math.inf)) == 2
+    assert parts(chosen(0.3)) == 3
+    assert chosen(0.3).meets_spec
+
+
+@pytest.mark.parametrize("max_error", [0, -0.1, math.nan])
+def test_design_rejects_loss_error_spec(max_error: float) -> None:
+    with pytest.raises(ValueError):
+        pads.design(
+            50,
+            10,
+            "E24",
+            tolerance_fraction=0.01,
+            min_return_loss_db=25,
+            max_loss_error_db=max_error,
+        )
+
+
+def test_table_ideal_misses_loss_error_spec() -> None:
+    # 5% parts spread 40 dB by 0.85 dB: no pad can meet 0.3 dB.
+    rows = pads.table(
+        50, 40, ["E96"], tolerance_fraction=0.05, min_return_loss_db=25, watts_in=1
+    )
+    assert [row.meets_spec for row in rows] == [False, False]
 
 
 def test_design_short_of_spec_takes_best_return_loss() -> None:
@@ -403,9 +460,14 @@ def test_table_tee(capsys: pytest.CaptureFixture[str]) -> None:
 def test_table(capsys: pytest.CaptureFixture[str]) -> None:
     assert pads.main(["--db", "10", "--series", "E24"]) == 0
     out = capsys.readouterr().out
-    assert "parts +/-1%; spec: worst-case RL >= 25 dB; 1 W in." in out
+    assert "parts +/-1%; spec: worst-case RL >= 25 dB, IL within 0.3 dB; 1 W in." in out
     assert "  E24    shunt 91           series 68           IL 10.054 dB" in out
     assert "Pd W: shunt in 0.524, series 0.323, shunt out 0.0543" in out
+
+
+def test_table_without_loss_error_spec(capsys: pytest.CaptureFixture[str]) -> None:
+    assert pads.main(["--db", "10", "--series", "E24", "--max-il-error", "inf"]) == 0
+    assert "spec: worst-case RL >= 25 dB; 1 W in." in capsys.readouterr().out
 
 
 def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
@@ -428,6 +490,8 @@ def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
         ["--db", "7000"],
         ["--min-pair-improvement", "nan"],
         ["--min-pair-improvement", "-1"],
+        ["--max-il-error", "0"],
+        ["--max-il-error", "nan"],
     ],
 )
 def test_options_are_checked(
