@@ -127,12 +127,14 @@ tr.second { border-top: 2px solid var(--rule); }
 td.verdict { text-align: left; }
 .warn { color: var(--warn); font-weight: 600; }
 .mark { margin-left: 0.2rem; }
+.sep.hidden, .mark.hidden { visibility: hidden; }
 .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--muted); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 .bad { color: var(--bad); font-weight: 600; }
+span.watts { padding: 0 0.2rem; }
 td.num.bad, span.bad { background: var(--bad-bg); border-radius: 3px; padding: 0 0.2rem; }
 
 .notes { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; max-width: 46rem; }
