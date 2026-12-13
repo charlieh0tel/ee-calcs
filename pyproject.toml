@@ -16,7 +16,7 @@ dependencies = [
 
 [project.scripts]
 can_timing = "ee_calcs.can_timing:main"
-pi_pad = "ee_calcs.pi_pad:main"
+pads = "ee_calcs.pads:main"
 
 [build-system]
 requires = ["uv_build>=0.13.2,<0.14"]
