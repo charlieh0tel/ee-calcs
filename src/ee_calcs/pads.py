@@ -20,10 +20,11 @@ impedance `z0`:
   monotonic in each resistance, so the corners bound them);
 - the power each part dissipates, for a given power into the pad.
 
-`design` picks standard values for a spec: among a few values either side of
-each ideal resistance (and, optionally, pairs of values in parallel), the pad
-whose worst-case return loss meets the spec with the least worst-case
-attenuation error.
+The spec is a worst-case return loss and a worst-case attenuation error: the
+most the insertion loss may stray from the target at any corner.  `design`
+picks standard values for it: among a few values either side of each ideal
+resistance (and, optionally, pairs of values in parallel), the pad that meets
+the spec with the least worst-case attenuation error.
 
     uv run pads --db 3 6 10 --series E24 E96 --tolerance 1 --power 2
 """
@@ -49,6 +50,8 @@ _NEIGHBORS = 2
 _PAIRS = 6
 # The least cut in worst-case attenuation error, dB, that earns extra parts.
 DEFAULT_MIN_PAIR_IMPROVEMENT_DB = 0.1
+# The most the worst-case insertion loss may stray from the target, dB.
+DEFAULT_MAX_LOSS_ERROR_DB = 0.3
 
 
 def K(amplitude_db: float) -> float:
@@ -302,6 +305,20 @@ def _candidates(ohms: float, series: str, parallel: bool) -> list[Position]:
     return singles + closest
 
 
+def _check_spec(min_return_loss_db: float, max_loss_error_db: float) -> None:
+    if math.isnan(min_return_loss_db):
+        raise ValueError("the return loss spec must be a number, not NaN")
+    if not max_loss_error_db > 0:
+        raise ValueError(
+            f"the attenuation error spec must be positive, not {max_loss_error_db} dB"
+        )
+
+
+def _worst_error(corners: Tolerance, amplitude_db: float) -> float:
+    """The most the insertion loss strays from the target at any corner."""
+    return max(abs(loss - amplitude_db) for loss in corners.insertion_loss_db)
+
+
 def design(
     z0: float,
     amplitude_db: float,
@@ -312,20 +329,22 @@ def design(
     parallel: bool = False,
     topology: Topology = "pi",
     min_pair_improvement_db: float = DEFAULT_MIN_PAIR_IMPROVEMENT_DB,
+    max_loss_error_db: float = DEFAULT_MAX_LOSS_ERROR_DB,
 ) -> Design:
     """The best pad from `series` values for a spec; see the module.
 
     A pad with more parts (pairs in parallel) is chosen over the best with
     fewer only when it meets the spec and the other does not, or when it cuts
-    the worst-case attenuation error by at least `min_pair_improvement_db`."""
-    if math.isnan(min_return_loss_db):
-        raise ValueError("the return loss spec must be a number, not NaN")
+    the worst-case attenuation error by at least `min_pair_improvement_db`.
+    `max_loss_error_db` may be infinite, for no limit."""
+    _check_spec(min_return_loss_db, max_loss_error_db)
     if not (math.isfinite(min_pair_improvement_db) and min_pair_improvement_db >= 0):
         raise ValueError(
             f"a pair's improvement must be 0 or more, not {min_pair_improvement_db} dB"
         )
     exact = ideal(z0, amplitude_db, topology)
-    # The best candidate for each count of parts, with its worst-case error.
+    # The best candidate for each count of parts, with its rank and its
+    # worst-case error.
     best: dict[int, tuple[tuple[float, float], Design, float]] = {}
     for shunt, series_position in itertools.product(
         _candidates(exact.shunt.ohms, series, parallel),
@@ -333,14 +352,19 @@ def design(
     ):
         pad = Pad(shunt, series_position, topology)
         corners = tolerance(pad, z0, tolerance_fraction)
-        meets_spec = corners.return_loss_db >= min_return_loss_db
-        worst_error = max(
-            abs(loss - amplitude_db) for loss in corners.insertion_loss_db
-        )
+        worst_error = _worst_error(corners, amplitude_db)
+        meets_loss = corners.return_loss_db >= min_return_loss_db
+        meets_spec = meets_loss and worst_error <= max_loss_error_db
         parts = len(pad.outer.parts) * 2 + len(pad.inner.parts)
-        # Meeting the spec first; then the least worst-case attenuation error,
-        # or, short of the spec, the best return loss.
-        rank = (0.0, worst_error) if meets_spec else (1.0, -corners.return_loss_db)
+        # Meeting the spec first, then the return loss alone; then the least
+        # worst-case attenuation error, or, short of the return loss, the best
+        # return loss.
+        if meets_spec:
+            rank = (0.0, worst_error)
+        elif meets_loss:
+            rank = (1.0, worst_error)
+        else:
+            rank = (2.0, -corners.return_loss_db)
         if parts not in best or rank < best[parts][0]:
             best[parts] = (
                 rank,
@@ -348,21 +372,18 @@ def design(
                 worst_error,
             )
     counts = sorted(best)
-    _, chosen, chosen_error = best[counts[0]]
+    chosen_rank, chosen, chosen_error = best[counts[0]]
     for count in counts[1:]:
-        _, more, more_error = best[count]
+        more_rank, more, more_error = best[count]
         if more.meets_spec and not chosen.meets_spec:
             better = True
         elif more.meets_spec:
             improvement = chosen_error - more_error
             better = improvement > 0 and improvement >= min_pair_improvement_db
         else:
-            better = (
-                not chosen.meets_spec
-                and more.tolerance.return_loss_db > chosen.tolerance.return_loss_db
-            )
+            better = not chosen.meets_spec and more_rank < chosen_rank
         if better:
-            chosen, chosen_error = more, more_error
+            chosen_rank, chosen, chosen_error = more_rank, more, more_error
     return chosen
 
 
@@ -373,9 +394,9 @@ class Row:
     # "ideal", or the series' name.
     label: str
     pad: Pad
-    # Whether the worst-case return loss meets the spec.  A design misses it
-    # only when no candidate from its series meets it; the ideal pad misses
-    # it when the tolerance is too loose for any pad.
+    # Whether the pad meets the spec: worst-case return loss and attenuation
+    # error.  A design misses it only when no candidate from its series meets
+    # it; the ideal pad misses it when the tolerance is too loose for any pad.
     meets_spec: bool
     nominal: Performance
     tolerance: Tolerance
@@ -393,9 +414,11 @@ def table(
     parallel: bool = False,
     topologies: Sequence[Topology] = ("pi",),
     min_pair_improvement_db: float = DEFAULT_MIN_PAIR_IMPROVEMENT_DB,
+    max_loss_error_db: float = DEFAULT_MAX_LOSS_ERROR_DB,
 ) -> list[Row]:
     """For each topology, the ideal pad for an attenuation, then the design
     from each series."""
+    _check_spec(min_return_loss_db, max_loss_error_db)
     pads = []
     for topology in topologies:
         pads.append(("ideal", ideal(z0, amplitude_db, topology)))
@@ -409,6 +432,7 @@ def table(
                 parallel=parallel,
                 topology=topology,
                 min_pair_improvement_db=min_pair_improvement_db,
+                max_loss_error_db=max_loss_error_db,
             )
             pads.append((name, chosen.pad))
     rows = []
@@ -418,7 +442,8 @@ def table(
             Row(
                 label,
                 pad,
-                corners.return_loss_db >= min_return_loss_db,
+                corners.return_loss_db >= min_return_loss_db
+                and _worst_error(corners, amplitude_db) <= max_loss_error_db,
                 performance(pad, z0),
                 corners,
                 dissipation(pad, z0, watts_in),
@@ -467,10 +492,17 @@ def _print_table(
     parallel: bool,
     topologies: Sequence[Topology],
     min_pair_improvement_db: float,
+    max_loss_error_db: float,
 ) -> None:
+    error_spec = (
+        f", IL within {max_loss_error_db:g} dB"
+        if math.isfinite(max_loss_error_db)
+        else ""
+    )
     print(
         f"{z0:g} ohm; parts +/-{tolerance_fraction * 100:g}%;"
-        f" spec: worst-case RL >= {min_return_loss_db:g} dB; {watts_in:g} W in."
+        f" spec: worst-case RL >= {min_return_loss_db:g} dB{error_spec};"
+        f" {watts_in:g} W in."
     )
     print("IL is insertion loss and RL return loss, nominal (worst case over")
     print("tolerance); Pd is each part's dissipation at nominal values.")
@@ -488,6 +520,7 @@ def _print_table(
                 parallel=parallel,
                 topologies=[topology],
                 min_pair_improvement_db=min_pair_improvement_db,
+                max_loss_error_db=max_loss_error_db,
             ):
                 for line in _format_row(row):
                     print(line)
@@ -508,6 +541,13 @@ def _positive(text: str) -> float:
     return value
 
 
+def _positive_or_inf(text: str) -> float:
+    value = float(text)
+    if not value > 0:
+        raise argparse.ArgumentTypeError(f"must be positive, not {text}")
+    return value
+
+
 def _percent(text: str) -> float:
     value = float(text)
     if not 0 <= value < 100:
@@ -518,9 +558,10 @@ def _percent(text: str) -> float:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Design pi and T pads from standard resistors.",
-        epilog="A row marked ! misses the return loss spec.  For a series, no"
-        " candidate meets it, and the row shows the one with the best worst-case"
-        " return loss.",
+        epilog="A row marked ! misses the spec.  For a series, no candidate meets"
+        " it, and the row shows the one with the least worst-case IL error among"
+        " those meeting the return loss, or else the best worst-case return"
+        " loss.",
     )
     parser.add_argument(
         "--impedance", type=_positive, default=50.0, help="ohms (default: 50)"
@@ -550,6 +591,13 @@ def main(argv: list[str] | None = None) -> int:
         type=_finite,
         default=25.0,
         help="worst-case return loss to meet, dB (default: 25)",
+    )
+    parser.add_argument(
+        "--max-il-error",
+        type=_positive_or_inf,
+        default=DEFAULT_MAX_LOSS_ERROR_DB,
+        help="the most the worst-case insertion loss may stray from the target,"
+        f" dB, or inf (default: {DEFAULT_MAX_LOSS_ERROR_DB:g})",
     )
     parser.add_argument(
         "--power", type=_positive, default=1.0, help="watts into the pad (default: 1)"
@@ -585,6 +633,7 @@ def main(argv: list[str] | None = None) -> int:
             parallel=args.parallel,
             topologies=args.topology,
             min_pair_improvement_db=args.min_pair_improvement,
+            max_loss_error_db=args.max_il_error,
         )
     except ValueError as error:
         parser.error(str(error))
