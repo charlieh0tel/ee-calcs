@@ -48,7 +48,7 @@ a { color: var(--accent); }
 .schematics { display: flex; flex-wrap: wrap; gap: 0 2rem; }
 .schematic { margin: 1rem 0; color: var(--muted); }
 .schematic[hidden] { display: none; }
-.schematic svg { width: 20rem; max-width: 100%; height: auto; }
+.schematic svg { width: 24rem; max-width: 100%; height: auto; }
 
 /* Four even columns, one-line labels, so every input lines up. */
 form {

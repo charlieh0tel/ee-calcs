@@ -191,7 +191,7 @@ function showSchematics() {
   }
 }
 
-const NAMES = { pi: "pi", tee: "T" };
+const NAMES = { pi: "\u03c0", tee: "T" };
 const r = (sub) => `R<sub>${sub}</sub>`;
 // Each topology's parts by position, input to output.
 const POSITIONS = {
