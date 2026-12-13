@@ -233,7 +233,7 @@ function head(shown) {
   <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
   <thead>
     <tr><th rowspan="2" scope="col"><span class="visually-hidden">Pad</span></th>
-      <th rowspan="2" scope="col">RL spec</th>
+      <th rowspan="2" scope="col">RL<br>spec</th>
       <th colspan="2" scope="colgroup">Resistors, &Omega;</th>
       <th colspan="3" scope="colgroup">IL, dB</th>
       <th colspan="2" scope="colgroup">RL, dB</th>
@@ -284,12 +284,14 @@ function render(tables, spec, limit, z0, shown) {
       th.textContent = shown.length > 1 ? `${NAMES[r.topology]} ${r.label}` : r.label;
       tr.append(th);
       const verdict = cell(tr, "", "verdict");
-      if (r.meets_spec) {
-        verdict.textContent = exact ? "target" : "\u2713 meets";
-      } else {
-        verdict.textContent = "\u2717 misses";
-        verdict.classList.add("bad");
-      }
+      const mark = document.createElement("span");
+      mark.setAttribute("aria-hidden", "true");
+      mark.textContent = r.meets_spec ? "\u2713" : "\u2717";
+      const said = document.createElement("span");
+      said.className = "visually-hidden";
+      said.textContent = r.meets_spec ? "meets the RL spec" : "misses the RL spec";
+      verdict.append(mark, said);
+      if (!r.meets_spec) verdict.classList.add("bad");
       const digits = exact ? 4 : 3;
       position(cell(tr, "", "num"), r.shunt_parts, digits);
       position(cell(tr, "", "num"), r.series_parts, digits);
