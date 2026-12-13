@@ -32,7 +32,7 @@ def run(params):
             watts_in=p["power"],
             parallel=p["parallel"],
             topologies=p["topologies"],
-            min_pair_gain_db=p["pair_gain"],
+            min_pair_improvement_db=p["pair_improvement"],
         )
         tables.append({
             "db": db,
@@ -134,7 +134,7 @@ function params() {
     power: number("power", (v) => v > 0, "The power in must be positive."),
     rating: number("rating", (v) => v > 0, "The part rating must be positive."),
     parallel: form.elements.parallel.checked,
-    pair_gain: number("pairgain", (v) => v >= 0, "The pairs' minimum gain must be 0 or more."),
+    pair_improvement: number("pairgain", (v) => v >= 0, "A pair's needed cut in IL error must be 0 or more."),
     topologies: topologies(),
   };
 }
@@ -371,7 +371,7 @@ function update() {
   }, 200);
 }
 
-// The inputs wait for Python; the pairs' gain waits for pairs.
+// The inputs wait for Python; a pair's needed cut waits for pairs.
 function enable(on) {
   for (const element of form.elements) element.disabled = !on;
   if (on) form.elements.pairgain.disabled = !form.elements.parallel.checked;
