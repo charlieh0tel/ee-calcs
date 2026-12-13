@@ -318,7 +318,7 @@ async function start() {
   try {
     const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);
     const pyodide = await loadPyodide({ indexURL: PYODIDE });
-    const named = await fetch("wheel.txt");
+    const named = await fetch("wheel.txt", { cache: "no-cache" });
     if (!named.ok) throw new Error(`wheel.txt: ${named.status}`);
     const wheel = (await named.text()).trim();
     const [, archive] = await Promise.all([
