@@ -98,9 +98,12 @@ label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(
 #status { min-height: 1.5em; color: var(--muted); }
 #status.error { color: var(--bad); }
 
-/* Shadows at an edge with more table past it. */
+/* At most a screen tall, so the column heads can stay in view; shadows at
+   an edge with more table past it. */
 .scroll {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: 100vh;
+  max-height: 100dvh;
   position: relative;
   margin-bottom: 1rem;
   background:
@@ -111,18 +114,27 @@ label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(
 }
 tr.group th {
   text-align: left; font-size: 1.1rem; font-weight: 600; color: var(--fg);
-  padding-top: 1.25rem; font-style: normal;
+  padding-top: 1.25rem; font-style: normal; position: static;
 }
 tbody:first-of-type tr.group th { padding-top: 0.5rem; }
+/* The heading spans the table; its text sticks at the left. */
+tr.group span { display: inline-block; position: sticky; left: 0.5rem; }
 #results { transition: opacity 0.15s; }
 #results.stale { opacity: 0.35; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 0.3rem 0.5rem; text-align: right; white-space: nowrap; }
-thead th { font-size: 0.8rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--rule); }
-thead tr:first-child th { border-bottom: 0; padding-bottom: 0; text-align: center; }
+thead th { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+thead tr:first-child th { padding-bottom: 0; text-align: center; }
+/* The head sticks to the top, and its corner to the left too.  Collapsed
+   borders do not stick with them, so the bottom rule is a shadow. */
+thead { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+thead th[rowspan], thead tr + tr th { box-shadow: inset 0 -1px var(--rule); }
+/* The corner sticks a pixel past the edge, or a sliver of the heads that
+   scroll under it shows at the table's edge. */
+thead tr:first-child th:first-child { position: sticky; left: -1px; z-index: 1; background: var(--bg); }
 colgroup { border-left: 1px solid var(--rule); }
 tbody tr { border-bottom: 1px solid var(--rule); }
-tbody th { text-align: left; position: sticky; left: 0; background: var(--bg); }
+tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--bg); }
 tr.ideal td, tr.ideal th { color: var(--muted); font-style: italic; }
 tr.miss td, tr.miss th { background: var(--miss-bg); }
 tr.second { border-top: 2px solid var(--rule); }
