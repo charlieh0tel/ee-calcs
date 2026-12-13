@@ -14,8 +14,29 @@ IDEAL_50 = [
 ]
 
 
-def pad(shunt: float, series: float) -> Pad:
-    return Pad(Position((shunt,)), Position((series,)))
+# Ideal 50 ohm T pads: dB, shunt, series (each arm), from the standard tables.
+IDEAL_50_TEE = [
+    (3, 141.9, 8.550),
+    (6, 66.93, 16.61),
+    (10, 35.14, 25.97),
+    (20, 10.10, 40.91),
+]
+
+
+def pad(shunt: float, series: float, topology: pads.Topology = "pi") -> Pad:
+    return Pad(Position((shunt,)), Position((series,)), topology)
+
+
+@pytest.mark.parametrize(("db", "shunt", "series"), IDEAL_50_TEE)
+def test_ideal_values_tee(db: float, shunt: float, series: float) -> None:
+    exact = pads.ideal(50, db, "tee")
+    assert exact.shunt.ohms == pytest.approx(shunt, rel=1e-3)
+    assert exact.series.ohms == pytest.approx(series, rel=1e-3)
+
+
+def test_outer_and_inner() -> None:
+    assert pad(1, 2).outer.ohms == 1 and pad(1, 2).inner.ohms == 2
+    assert pad(1, 2, "tee").outer.ohms == 2 and pad(1, 2, "tee").inner.ohms == 1
 
 
 @pytest.mark.parametrize(("db", "shunt", "series"), IDEAL_50)
@@ -27,8 +48,9 @@ def test_ideal_values(db: float, shunt: float, series: float) -> None:
 
 @pytest.mark.parametrize("db", [0.5, 1, 3, 6, 10, 20, 40])
 @pytest.mark.parametrize("z0", [50, 75, 600])
-def test_ideal_performance(z0: float, db: float) -> None:
-    result = pads.performance(pads.ideal(z0, db), z0)
+@pytest.mark.parametrize("topology", pads.TOPOLOGIES)
+def test_ideal_performance(topology: pads.Topology, z0: float, db: float) -> None:
+    result = pads.performance(pads.ideal(z0, db, topology), z0)
     assert result.insertion_loss_db == pytest.approx(db)
     assert result.return_loss_db == math.inf
 
@@ -120,19 +142,56 @@ def test_tolerance_range(fraction: float) -> None:
 
 
 @pytest.mark.parametrize("db", [3, 10, 20])
-def test_dissipation_adds_up(db: float) -> None:
-    p = pads.ideal(50, db)
+@pytest.mark.parametrize("topology", pads.TOPOLOGIES)
+def test_dissipation_adds_up(topology: pads.Topology, db: float) -> None:
+    p = pads.ideal(50, db, topology)
     watts = pads.dissipation(p, 50, 2.0)
     load = 2.0 / 10 ** (db / 10)
-    total = sum(watts.shunt_in) + sum(watts.series) + sum(watts.shunt_out) + load
+    total = sum(watts.first) + sum(watts.middle) + sum(watts.last) + load
     assert total == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize("topology", pads.TOPOLOGIES)
+def test_dissipation_adds_up_mismatched(topology: pads.Topology) -> None:
+    # Parts well off ideal: the pad and the load still take all the power in.
+    p = pad(68, 39, topology)
+    watts = pads.dissipation(p, 50, 1.0)
+    a, b, c, d = pads._abcd(p.outer.ohms, p.inner.ohms, p.outer.ohms, topology)
+    z_in = (a * 50 + b) / (c * 50 + d)
+    load = z_in / 50 / (a + b / 50) ** 2
+    total = sum(watts.first) + sum(watts.middle) + sum(watts.last) + load
+    assert total == pytest.approx(1.0)
+
+
+def test_dissipation_tee_by_hand() -> None:
+    # A 10 dB T, 1 W in: the input arm carries I^2 = 1/50, so 25.97/50 W.
+    watts = pads.dissipation(pads.ideal(50, 10, "tee"), 50, 1.0)
+    assert watts.first[0] == pytest.approx(25.97 / 50, rel=1e-3)
+    assert watts.last[0] == pytest.approx(0.1 * 25.97 / 50, rel=1e-3)
+
+
+@pytest.mark.parametrize("topology", pads.TOPOLOGIES)
+def test_tolerance_corners_bound_the_interior(topology: pads.Topology) -> None:
+    p = pad(91, 68, topology) if topology == "pi" else pad(36, 27, topology)
+    corners = pads.tolerance(p, 50, 0.05)
+    low, high = corners.insertion_loss_db
+    steps = [0.95, 0.97, 1.0, 1.03, 1.05]
+    for f1 in steps:
+        for f2 in steps:
+            for f3 in steps:
+                outer, inner = p.outer.ohms, p.inner.ohms
+                result = pads._performance(
+                    outer * f1, inner * f2, outer * f3, 50, topology
+                )
+                assert low - 1e-9 <= result.insertion_loss_db <= high + 1e-9
+                assert result.return_loss_db >= corners.return_loss_db - 1e-9
 
 
 def test_dissipation_large_power() -> None:
     watts = pads.dissipation(pad(150, 37.5), 50, 1e308)
-    assert watts.shunt_in[0] == pytest.approx(1e308 / 3)
-    assert watts.series[0] == pytest.approx(1e308 / 3)
-    assert watts.shunt_out[0] == pytest.approx(1e308 / 12)
+    assert watts.first[0] == pytest.approx(1e308 / 3)
+    assert watts.middle[0] == pytest.approx(1e308 / 3)
+    assert watts.last[0] == pytest.approx(1e308 / 12)
 
 
 @pytest.mark.parametrize("watts", [0, -1, math.inf, math.nan])
@@ -144,17 +203,17 @@ def test_dissipation_rejects(watts: float) -> None:
 def test_dissipation_10_db() -> None:
     # 1 W into an ideal 10 dB pad: 1 V^2 across the input is 50 V^2 ...
     watts = pads.dissipation(pads.ideal(50, 10), 50, 1.0)
-    assert watts.shunt_in[0] == pytest.approx(50 / 96.25, rel=1e-3)
+    assert watts.first[0] == pytest.approx(50 / 96.25, rel=1e-3)
     # ... and a tenth of the power, 5 V^2, across the output.
-    assert watts.shunt_out[0] == pytest.approx(5 / 96.25, rel=1e-3)
-    assert watts.series[0] == pytest.approx(1 - 0.1 - 50 / 96.25 - 5 / 96.25, rel=1e-3)
+    assert watts.last[0] == pytest.approx(5 / 96.25, rel=1e-3)
+    assert watts.middle[0] == pytest.approx(1 - 0.1 - 50 / 96.25 - 5 / 96.25, rel=1e-3)
 
 
 def test_dissipation_splits_parallel_parts() -> None:
     p = Pad(Position((100.0, 2400.0)), Position((75.0, 1300.0)))
     watts = pads.dissipation(p, 50, 1.0)
-    assert watts.shunt_in[0] / watts.shunt_in[1] == pytest.approx(24.0)
-    assert watts.series[0] / watts.series[1] == pytest.approx(1300 / 75)
+    assert watts.first[0] / watts.first[1] == pytest.approx(24.0)
+    assert watts.middle[0] / watts.middle[1] == pytest.approx(1300 / 75)
 
 
 def test_position() -> None:
@@ -256,6 +315,40 @@ def test_table_ideal_can_miss_the_spec() -> None:
     )
     assert row.tolerance.return_loss_db == pytest.approx(11.80, abs=0.01)
     assert not row.meets_spec
+
+
+def test_design_tee() -> None:
+    chosen = pads.design(
+        50, 10, "E24", tolerance_fraction=0.01, min_return_loss_db=25, topology="tee"
+    )
+    assert chosen.pad.topology == "tee"
+    assert chosen.meets_spec
+    assert abs(chosen.nominal.insertion_loss_db - 10) < 0.2
+
+
+def test_table_topologies() -> None:
+    rows = pads.table(
+        50,
+        10,
+        ["E24"],
+        tolerance_fraction=0.01,
+        min_return_loss_db=25,
+        watts_in=1,
+        topologies=["pi", "tee"],
+    )
+    assert [(row.label, row.pad.topology) for row in rows] == [
+        ("ideal", "pi"),
+        ("E24", "pi"),
+        ("ideal", "tee"),
+        ("E24", "tee"),
+    ]
+
+
+def test_table_tee(capsys: pytest.CaptureFixture[str]) -> None:
+    assert pads.main(["--db", "10", "--series", "E24", "--topology", "pi", "tee"]) == 0
+    out = capsys.readouterr().out
+    assert "10 dB pi:" in out and "10 dB T:" in out
+    assert "Pd W: series in" in out
 
 
 def test_table(capsys: pytest.CaptureFixture[str]) -> None:

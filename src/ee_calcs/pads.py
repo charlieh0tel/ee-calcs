@@ -1,11 +1,14 @@
-"""Pi-pad attenuators, as built from standard resistors.
+"""Pi and T pad attenuators, as built from standard resistors.
 
-          series
-  o---+--/\\/\\/--+---o
-      |          |
-    shunt      shunt
-      |          |
-  o---+----------+---o
+  pi:     series               T:   series     series
+  o---+--/\\/\\/--+---o          o--/\\/\\/--+--/\\/\\/--o
+      |          |                         |
+    shunt      shunt                     shunt
+      |          |                         |
+  o---+----------+---o          o----------+----------o
+
+Both are symmetric: a pi's two shunt parts are alike, as are a T's two
+series parts.
 
 A pad is judged as built, between a source and a load of the system
 impedance `z0`:
@@ -30,11 +33,15 @@ import itertools
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal, get_args
 
 from ee_calcs import resistors
 
 # An ABCD (transmission) matrix, (A, B, C, D), of a resistive two-port.
 _Abcd = tuple[float, float, float, float]
+
+Topology = Literal["pi", "tee"]
+TOPOLOGIES: tuple[Topology, ...] = get_args(Topology)
 
 # Candidate standard values on each side of an ideal resistance.
 _NEIGHBORS = 2
@@ -71,10 +78,23 @@ class Position:
 
 @dataclass(frozen=True)
 class Pad:
-    """A symmetric pi pad; both shunt positions are built alike."""
+    """A symmetric pad.  In a pi, `shunt` is built twice, at either port, with
+    `series` between; in a T, `series` is built twice, an arm to either port,
+    with `shunt` in the middle."""
 
     shunt: Position
     series: Position
+    topology: Topology = "pi"
+
+    @property
+    def outer(self) -> Position:
+        """The position built twice, at the ports."""
+        return self.shunt if self.topology == "pi" else self.series
+
+    @property
+    def inner(self) -> Position:
+        """The position in the middle."""
+        return self.series if self.topology == "pi" else self.shunt
 
 
 @dataclass(frozen=True)
@@ -96,11 +116,13 @@ class Tolerance:
 
 @dataclass(frozen=True)
 class Dissipation:
-    """Watts in each part, for a given power into the pad."""
+    """Watts in each part, for a given power into the pad, by position from
+    input to output: in a pi, shunt in, series, shunt out; in a T, series in,
+    shunt, series out."""
 
-    shunt_in: tuple[float, ...]
-    series: tuple[float, ...]
-    shunt_out: tuple[float, ...]
+    first: tuple[float, ...]
+    middle: tuple[float, ...]
+    last: tuple[float, ...]
 
 
 @dataclass(frozen=True)
@@ -123,23 +145,29 @@ def format_ohms(ohms: float) -> str:
     return f"{ohms:.3g}"
 
 
-def ideal(z0: float, amplitude_db: float) -> Pad:
+def ideal(z0: float, amplitude_db: float, topology: Topology = "pi") -> Pad:
     """The exact pad for an attenuation in a system impedance."""
     if not (math.isfinite(z0) and z0 > 0):
         raise ValueError(f"an impedance must be positive, not {z0} ohm")
     if not (math.isfinite(amplitude_db) and amplitude_db > 0):
         raise ValueError(f"a pad's attenuation must be positive, not {amplitude_db} dB")
-    # R_shunt and R_series with K - 1 from expm1, which keeps its precision
-    # for a small attenuation, where K - 1 itself would round to 0.
+    # With K - 1 from expm1, which keeps its precision for a small
+    # attenuation, where K - 1 itself would round to 0.
     try:
         k_less_1 = math.expm1(amplitude_db * math.log(10.0) / 20.0)
     except OverflowError:
         raise ValueError(f"{amplitude_db} dB is too large an attenuation") from None
-    shunt = z0 * (k_less_1 + 2.0) / k_less_1
-    series = (z0 / 2.0) * k_less_1 * (k_less_1 + 2.0) / (k_less_1 + 1.0)
-    if not (math.isfinite(shunt) and math.isfinite(series) and series > 0):
+    if topology == "pi":
+        # z0 (K + 1) / (K - 1) and (z0 / 2) (K - 1/K).
+        shunt = z0 * (k_less_1 + 2.0) / k_less_1
+        series = (z0 / 2.0) * k_less_1 * (k_less_1 + 2.0) / (k_less_1 + 1.0)
+    else:
+        # 2 z0 K / (K^2 - 1) and z0 (K - 1) / (K + 1).
+        shunt = 2.0 * z0 * (k_less_1 + 1.0) / (k_less_1 * (k_less_1 + 2.0))
+        series = z0 * k_less_1 / (k_less_1 + 2.0)
+    if not all(math.isfinite(r) and r > 0 for r in (shunt, series)):
         raise ValueError(f"no pad for {amplitude_db} dB in {z0} ohm: out of range")
-    return Pad(Position((shunt,)), Position((series,)))
+    return Pad(Position((shunt,)), Position((series,)), topology)
 
 
 def _shunt(ohms: float) -> _Abcd:
@@ -161,8 +189,11 @@ def _cascade(first: _Abcd, second: _Abcd) -> _Abcd:
     )
 
 
-def _abcd(shunt_in: float, series: float, shunt_out: float) -> _Abcd:
-    return _cascade(_cascade(_shunt(shunt_in), _series(series)), _shunt(shunt_out))
+def _abcd(first: float, middle: float, last: float, topology: Topology) -> _Abcd:
+    """The pad's matrix from its resistances, input to output."""
+    if topology == "pi":
+        return _cascade(_cascade(_shunt(first), _series(middle)), _shunt(last))
+    return _cascade(_cascade(_series(first), _shunt(middle)), _series(last))
 
 
 # A reflection this small (200 dB of return loss) is rounding error: a match.
@@ -175,9 +206,9 @@ def _return_loss_db(z: float, z0: float) -> float:
 
 
 def _performance(
-    shunt_in: float, series: float, shunt_out: float, z0: float
+    first: float, middle: float, last: float, z0: float, topology: Topology = "pi"
 ) -> Performance:
-    a, b, c, d = _abcd(shunt_in, series, shunt_out)
+    a, b, c, d = _abcd(first, middle, last, topology)
     insertion_loss_db = 20.0 * math.log10((a + b / z0 + c * z0 + d) / 2.0)
     z_in = (a * z0 + b) / (c * z0 + d)
     z_out = (d * z0 + b) / (c * z0 + a)
@@ -189,7 +220,8 @@ def _performance(
 
 def performance(pad: Pad, z0: float) -> Performance:
     """The pad at its nominal values."""
-    return _performance(pad.shunt.ohms, pad.series.ohms, pad.shunt.ohms, z0)
+    outer, inner = pad.outer.ohms, pad.inner.ohms
+    return _performance(outer, inner, outer, z0, pad.topology)
 
 
 def _corners(position: Position, fraction: float) -> Iterable[float]:
@@ -204,10 +236,10 @@ def tolerance(pad: Pad, z0: float, fraction: float) -> Tolerance:
     if not 0 <= fraction < 1:
         raise ValueError(f"a tolerance must be from 0 to 1, not {fraction}")
     results = [
-        _performance(shunt_in, series, shunt_out, z0)
-        for shunt_in in _corners(pad.shunt, fraction)
-        for series in _corners(pad.series, fraction)
-        for shunt_out in _corners(pad.shunt, fraction)
+        _performance(first, middle, last, z0, pad.topology)
+        for first in _corners(pad.outer, fraction)
+        for middle in _corners(pad.inner, fraction)
+        for last in _corners(pad.outer, fraction)
     ]
     losses = [result.insertion_loss_db for result in results]
     return Tolerance(
@@ -220,22 +252,27 @@ def dissipation(pad: Pad, z0: float, watts_in: float) -> Dissipation:
     """Watts in each part, at nominal values, for `watts_in` into the pad."""
     if not (math.isfinite(watts_in) and watts_in > 0):
         raise ValueError(f"the power in must be positive, not {watts_in} W")
-    shunt, series = pad.shunt.ohms, pad.series.ohms
-    a, b, c, d = _abcd(shunt, series, shunt)
+    outer, inner = pad.outer.ohms, pad.inner.ohms
+    a, b, c, d = _abcd(outer, inner, outer, pad.topology)
     z_in = (a * z0 + b) / (c * z0 + d)
-    # V_in squared is watts_in * z_in; each part's power is that times the
-    # square of its voltage relative to V_in, over its resistance.  Kept as
-    # products of ratios, so a large power does not overflow on the way.
+    # The voltage across each position, relative to V_in.
     # V1 = A V2 + B I2, with I2 = V2 / z0 into the load.
     gain = 1.0 / (a + b / z0)
-    return Dissipation(
-        tuple(watts_in * (z_in / part) for part in pad.shunt.parts),
-        # Parallel parts share the series voltage.
-        tuple(
-            watts_in * (z_in / part) * (1.0 - gain) ** 2 for part in pad.series.parts
-        ),
-        tuple(watts_in * (z_in / part) * gain**2 for part in pad.shunt.parts),
+    if pad.topology == "pi":
+        volts = (1.0, 1.0 - gain, gain)
+    else:
+        # The input arm carries I_in = V_in / z_in.
+        arm = outer / z_in
+        volts = (arm, 1.0 - arm, 1.0 - arm - gain)
+    # V_in squared is watts_in * z_in; each part's power is that times the
+    # square of its relative voltage, over its resistance.  Kept as products
+    # of ratios, so a large power does not overflow on the way.  Parallel
+    # parts share their position's voltage.
+    first, middle, last = (
+        tuple(watts_in * (z_in / part) * v**2 for part in position.parts)
+        for position, v in zip((pad.outer, pad.inner, pad.outer), volts, strict=True)
     )
+    return Dissipation(first, middle, last)
 
 
 def _candidates(ohms: float, series: str, parallel: bool) -> list[Position]:
@@ -271,23 +308,24 @@ def design(
     tolerance_fraction: float,
     min_return_loss_db: float,
     parallel: bool = False,
+    topology: Topology = "pi",
 ) -> Design:
     """The best pad from `series` values for a spec; see the module."""
     if math.isnan(min_return_loss_db):
         raise ValueError("the return loss spec must be a number, not NaN")
-    exact = ideal(z0, amplitude_db)
+    exact = ideal(z0, amplitude_db, topology)
     best: tuple[tuple[float, float, int], Design] | None = None
     for shunt, series_position in itertools.product(
         _candidates(exact.shunt.ohms, series, parallel),
         _candidates(exact.series.ohms, series, parallel),
     ):
-        pad = Pad(shunt, series_position)
+        pad = Pad(shunt, series_position, topology)
         corners = tolerance(pad, z0, tolerance_fraction)
         meets_spec = corners.return_loss_db >= min_return_loss_db
         worst_error = max(
             abs(loss - amplitude_db) for loss in corners.insertion_loss_db
         )
-        parts = len(shunt.parts) * 2 + len(series_position.parts)
+        parts = len(pad.outer.parts) * 2 + len(pad.inner.parts)
         # Meeting the spec first; then the least worst-case attenuation error,
         # or, short of the spec, the best return loss; then the fewest parts.
         rank = (
@@ -326,19 +364,24 @@ def table(
     min_return_loss_db: float,
     watts_in: float,
     parallel: bool = False,
+    topologies: Sequence[Topology] = ("pi",),
 ) -> list[Row]:
-    """The ideal pad for an attenuation, then the design from each series."""
-    pads = [("ideal", ideal(z0, amplitude_db))]
-    for name in series:
-        chosen = design(
-            z0,
-            amplitude_db,
-            name,
-            tolerance_fraction=tolerance_fraction,
-            min_return_loss_db=min_return_loss_db,
-            parallel=parallel,
-        )
-        pads.append((name, chosen.pad))
+    """For each topology, the ideal pad for an attenuation, then the design
+    from each series."""
+    pads = []
+    for topology in topologies:
+        pads.append(("ideal", ideal(z0, amplitude_db, topology)))
+        for name in series:
+            chosen = design(
+                z0,
+                amplitude_db,
+                name,
+                tolerance_fraction=tolerance_fraction,
+                min_return_loss_db=min_return_loss_db,
+                parallel=parallel,
+                topology=topology,
+            )
+            pads.append((name, chosen.pad))
     rows = []
     for label, pad in pads:
         corners = tolerance(pad, z0, tolerance_fraction)
@@ -369,10 +412,18 @@ def _format_row(row: Row) -> list[str]:
         f"  RL {row.nominal.return_loss_db:5.1f} dB"
         f" (worst {row.tolerance.return_loss_db:.1f})"
     )
-    second = (
-        f"        Pd W: shunt in {power(watts.shunt_in)},"
-        f" series {power(watts.series)}, shunt out {power(watts.shunt_out)}"
+    names = (
+        ("shunt in", "series", "shunt out")
+        if row.pad.topology == "pi"
+        else ("series in", "shunt", "series out")
     )
+    positions = ", ".join(
+        f"{name} {power(parts)}"
+        for name, parts in zip(
+            names, (watts.first, watts.middle, watts.last), strict=True
+        )
+    )
+    second = f"        Pd W: {positions}"
     return [first, second]
 
 
@@ -385,6 +436,7 @@ def _print_table(
     min_return_loss_db: float,
     watts_in: float,
     parallel: bool,
+    topologies: Sequence[Topology],
 ) -> None:
     print(
         f"{z0:g} ohm; parts +/-{tolerance_fraction * 100:g}%;"
@@ -394,19 +446,21 @@ def _print_table(
     print("tolerance); Pd is each part's dissipation at nominal values.")
     print()
     for pad_db in pad_dbs:
-        print(f"{pad_db:g} dB:")
-        for row in table(
-            z0,
-            pad_db,
-            series,
-            tolerance_fraction=tolerance_fraction,
-            min_return_loss_db=min_return_loss_db,
-            watts_in=watts_in,
-            parallel=parallel,
-        ):
-            for line in _format_row(row):
-                print(line)
-        print()
+        for topology in topologies:
+            print(f"{pad_db:g} dB {'pi' if topology == 'pi' else 'T'}:")
+            for row in table(
+                z0,
+                pad_db,
+                series,
+                tolerance_fraction=tolerance_fraction,
+                min_return_loss_db=min_return_loss_db,
+                watts_in=watts_in,
+                parallel=parallel,
+                topologies=[topology],
+            ):
+                for line in _format_row(row):
+                    print(line)
+            print()
 
 
 def _finite(text: str) -> float:
@@ -432,7 +486,7 @@ def _percent(text: str) -> float:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Design pi pads from standard resistors.",
+        description="Design pi and T pads from standard resistors.",
         epilog="A row marked ! misses the return loss spec.  For a series, no"
         " candidate meets it, and the row shows the one with the best worst-case"
         " return loss.",
@@ -474,6 +528,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="also consider two parts in parallel for each position",
     )
+    parser.add_argument(
+        "--topology",
+        nargs="+",
+        default=["pi"],
+        choices=TOPOLOGIES,
+        help="pad topologies (default: pi)",
+    )
     args = parser.parse_args(argv)
     try:
         _print_table(
@@ -484,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
             min_return_loss_db=args.min_return_loss,
             watts_in=args.power,
             parallel=args.parallel,
+            topologies=args.topology,
         )
     except ValueError as error:
         parser.error(str(error))

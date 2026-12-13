@@ -45,9 +45,9 @@ def run(params):
                     "rl": _db(row.nominal.return_loss_db),
                     "rl_worst": _db(row.tolerance.return_loss_db),
                     "pd": [
-                        list(row.dissipation.shunt_in),
-                        list(row.dissipation.series),
-                        list(row.dissipation.shunt_out),
+                        list(row.dissipation.first),
+                        list(row.dissipation.middle),
+                        list(row.dissipation.last),
                     ],
                 }
                 for row in rows
