@@ -64,7 +64,8 @@ form .wide { grid-column: span 2; }
 form .series { grid-column: span 3; }
 @media (max-width: 44rem) {
   form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  form .series, form .topology { grid-column: 1 / -1; }
+  form .series, form .topology, form .pairs { grid-column: 1 / -1; }
+  .pairs .amount input { width: calc(50% - 0.625rem); }
 }
 
 label {
@@ -90,7 +91,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { font-size: 0.85rem; color: var(--muted); padding: 0; margin-bottom: 0.35rem; }
 #series, .choices { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
 label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(--fg); font-size: 0.95rem; white-space: normal; }
-label.pairs .check { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.pairs { display: flex; flex-direction: column; gap: 0.25rem; }
+.pairs .check { font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+.pairs .amount { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--muted); }
 
 #status { min-height: 1.5em; color: var(--muted); }
 #status.error { color: var(--bad); }

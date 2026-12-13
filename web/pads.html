@@ -83,12 +83,12 @@
     <label>Part rating, W
       <input name="rating" type="number" value="0.25" min="0" step="any">
     </label>
-    <label class="pairs">
-      <span class="check"><input name="parallel" type="checkbox"> Pairs, min IL gain, dB</span>
-      <input name="pairgain" type="number" value="0.01" min="0" step="any"
-        aria-label="The least cut in worst-case IL error that earns a pair, dB"
-        title="A pair in parallel is used only if it cuts the worst-case IL error by at least this much">
-    </label>
+    <div class="pairs">
+      <label class="check"><input name="parallel" type="checkbox"> Pairs, if they cut IL error by</label>
+      <span class="amount"><input name="pairgain" type="number" value="0.1" min="0" step="any"
+        aria-label="The cut in worst-case IL error a pair must make, dB"
+        title="A pair in parallel is used only if it cuts the worst-case IL error by at least this much"> dB</span>
+    </div>
     <fieldset class="topology">
       <legend>Topology</legend>
       <div class="choices">
@@ -130,7 +130,7 @@
         pad whose worst-case RL meets the spec with the least worst-case IL
         error. If none meets the spec, the one with the best worst-case RL.
         A pad with more parts wins only if it cuts the worst-case IL error by
-        at least the minimum gain.</li>
+        at least the set amount.</li>
       <li>The inputs are kept in the page's address: copy it to share a
         design.</li>
     </ul>
