@@ -2,7 +2,7 @@
 
 EE calculators, as a Python package.
 
-On the web: [pi-pad attenuators](https://charlieh0tel.github.io/ee-calcs/pads.html),
+On the web: [pi and T pad attenuators](https://charlieh0tel.github.io/ee-calcs/pads.html),
 running this package in the browser.
 
 | Module | What |

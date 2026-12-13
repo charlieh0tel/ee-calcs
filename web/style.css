@@ -45,7 +45,9 @@ h2 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
 .lede { margin: 0; color: var(--muted); max-width: 46rem; }
 a { color: var(--accent); }
 
+.schematics { display: flex; flex-wrap: wrap; gap: 0 2rem; }
 .schematic { margin: 1rem 0; color: var(--muted); }
+.schematic[hidden] { display: none; }
 .schematic svg { width: 20rem; max-width: 100%; height: auto; }
 
 /* Four even columns, one-line labels, so every input lines up. */
@@ -59,9 +61,10 @@ form {
   border-radius: 6px;
 }
 form .wide { grid-column: span 2; }
-form .full { grid-column: 1 / -1; }
+form .series { grid-column: span 3; }
 @media (max-width: 44rem) {
   form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  form .series, form .topology { grid-column: 1 / -1; }
 }
 
 label {
@@ -80,12 +83,12 @@ input:not([type=checkbox]) {
   border-radius: 4px;
 }
 input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-input[type=checkbox] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
 input:disabled { opacity: 0.6; }
 
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { font-size: 0.85rem; color: var(--muted); padding: 0; margin-bottom: 0.35rem; }
-#series { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+#series, .choices { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
 label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(--fg); font-size: 0.95rem; white-space: normal; }
 /* Level with the inputs beside it. */
 label.parallel { min-height: 2.3rem; }
@@ -120,6 +123,7 @@ tbody tr { border-bottom: 1px solid var(--rule); }
 tbody th { text-align: left; position: sticky; left: 0; background: var(--bg); }
 tr.ideal td, tr.ideal th { color: var(--muted); font-style: italic; }
 tr.miss td, tr.miss th { background: var(--miss-bg); }
+tr.second { border-top: 2px solid var(--rule); }
 td.verdict { text-align: left; }
 .warn { color: var(--warn); font-weight: 600; }
 .mark { margin-left: 0.2rem; }
