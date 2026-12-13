@@ -58,11 +58,10 @@ form {
   background: var(--panel);
   border-radius: 6px;
 }
-form .wide { grid-column: span 2; }
 form .series { grid-column: span 3; }
 @media (max-width: 44rem) {
   form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  form .series, form .topology, form .pairs { grid-column: 1 / -1; }
+  form .wide, form .series, form .topology, form .pairs { grid-column: 1 / -1; }
   .pairs .amount input { width: calc(50% - 0.625rem); }
 }
 

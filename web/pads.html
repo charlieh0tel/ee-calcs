@@ -74,8 +74,19 @@
     <label>Tolerance, %
       <input name="tol" type="number" value="1" min="0" max="99" step="any">
     </label>
-    <label>Min RL, worst case, dB
-      <input name="rl" type="number" value="25" step="any">
+    <div class="pairs">
+      <label class="check"><input name="parallel" type="checkbox"> Pairs, if they cut IL error by</label>
+      <span class="amount"><input name="pairgain" type="number" value="0.1" min="0" step="any"
+        aria-label="The cut in worst-case IL error a pair must make, dB"
+        title="A pair in parallel is used only if it cuts the worst-case IL error by at least this much"> dB</span>
+    </div>
+    <label>Min RL, dB
+      <input name="rl" type="number" value="25" step="any"
+        title="The least return loss, of the worse port, at any corner">
+    </label>
+    <label>Max IL error, dB
+      <input name="ilerr" type="number" value="0.3" min="0" step="any" placeholder="no limit"
+        title="The most the insertion loss may stray from the target at any corner; blank for no limit">
     </label>
     <label>Power in, W
       <input name="power" type="number" value="1" min="0" step="any">
@@ -83,12 +94,6 @@
     <label>Part rating, W
       <input name="rating" type="number" value="0.25" min="0" step="any">
     </label>
-    <div class="pairs">
-      <label class="check"><input name="parallel" type="checkbox"> Pairs, if they cut IL error by</label>
-      <span class="amount"><input name="pairgain" type="number" value="0.1" min="0" step="any"
-        aria-label="The cut in worst-case IL error a pair must make, dB"
-        title="A pair in parallel is used only if it cuts the worst-case IL error by at least this much"> dB</span>
-    </div>
     <fieldset class="topology">
       <legend>Topology</legend>
       <div class="choices">
@@ -105,8 +110,8 @@
 
   <p id="status" role="status">Loading Python (a few seconds)&hellip;</p>
   <p class="key" aria-hidden="true">
-    <span><b class="bad">&#10007;</b> worst-case RL below the spec</span>
-    <span><span class="bad">shaded</span> below the RL spec, or over the part rating</span>
+    <span><b class="bad">&#10007;</b> misses the spec: worst-case RL or IL error</span>
+    <span><span class="bad">shaded</span> outside the spec, or over the part rating</span>
   </p>
   <div id="results"></div>
 
@@ -123,11 +128,14 @@
       <li><b>RL</b>: return loss of the worse port, nominal and worst case.</li>
       <li><b>Pd</b>: each part's dissipation at nominal values, parallel
         parts listed apart. No derating is applied.</li>
+      <li>The <b>spec</b> is a worst-case RL and a worst-case IL error, the
+        most the IL may stray from the target at any corner.</li>
       <li>From each series, among the candidates searched (standard values
         near each ideal resistance, and with pairs on, pairs in parallel), the
-        pad whose worst-case RL meets the spec with the least worst-case IL
-        error. If none meets the spec, the one with the best worst-case RL.
-        A pad with more parts wins only if it cuts the worst-case IL error by
+        pad that meets the spec with the least worst-case IL error. If none
+        meets it, the least worst-case IL error among those meeting the RL,
+        or else the best worst-case RL. A pad with more parts wins only if it
+        meets the spec where fewer cannot, or cuts the worst-case IL error by
         at least the set amount.</li>
       <li>The inputs are kept in the page's address: copy it to share a
         design.</li>
