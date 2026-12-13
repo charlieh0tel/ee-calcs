@@ -267,6 +267,49 @@ def test_design_parallel_is_closer() -> None:
     assert error(paired) < error(single) / 10
 
 
+def paired(
+    db: float, series: str, gain: float = pads.DEFAULT_MIN_PAIR_GAIN_DB
+) -> pads.Design:
+    return pads.design(
+        50,
+        db,
+        series,
+        tolerance_fraction=0.01,
+        min_return_loss_db=25,
+        parallel=True,
+        min_pair_gain_db=gain,
+    )
+
+
+def parts(chosen: pads.Design) -> int:
+    return len(chosen.pad.shunt.parts) + len(chosen.pad.series.parts)
+
+
+def test_design_pair_must_gain_enough() -> None:
+    # E96 at 2 dB: pairs cut the worst-case error by under 0.001 dB.
+    assert parts(paired(2, "E96")) == 2
+    assert parts(paired(2, "E96", gain=0)) > 2
+
+
+def test_design_pair_that_gains_is_kept() -> None:
+    # E24 at 9 dB: pairs cut the worst-case error by about 0.15 dB.
+    assert parts(paired(9, "E24")) > 2
+    assert parts(paired(9, "E24", gain=1)) == 2
+
+
+@pytest.mark.parametrize("gain", [-0.1, math.nan, math.inf])
+def test_design_rejects_pair_gain(gain: float) -> None:
+    with pytest.raises(ValueError):
+        pads.design(
+            50,
+            10,
+            "E24",
+            tolerance_fraction=0.01,
+            min_return_loss_db=25,
+            min_pair_gain_db=gain,
+        )
+
+
 def test_design_parallel_in_a_sparse_series() -> None:
     # Both ideal resistances are 1.05 ohm.  E3 has no value from 1.05 to 2.1,
     # but 2.2 || 2.2 = 1.1 meets the spec where single parts cannot.
@@ -377,6 +420,8 @@ def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
         ["--impedance", "inf"],
         ["--min-return-loss", "nan"],
         ["--db", "7000"],
+        ["--min-pair-gain", "nan"],
+        ["--min-pair-gain", "-1"],
     ],
 )
 def test_options_are_checked(
