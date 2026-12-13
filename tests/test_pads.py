@@ -258,7 +258,13 @@ def test_design_short_of_spec_takes_best_return_loss() -> None:
 def test_design_parallel_is_closer() -> None:
     single = pads.design(50, 10, "E24", tolerance_fraction=0.0, min_return_loss_db=25)
     paired = pads.design(
-        50, 10, "E24", tolerance_fraction=0.0, min_return_loss_db=25, parallel=True
+        50,
+        10,
+        "E24",
+        tolerance_fraction=0.0,
+        min_return_loss_db=25,
+        parallel=True,
+        min_pair_improvement_db=0,
     )
 
     def error(chosen: pads.Design) -> float:
@@ -268,7 +274,7 @@ def test_design_parallel_is_closer() -> None:
 
 
 def paired(
-    db: float, series: str, gain: float = pads.DEFAULT_MIN_PAIR_GAIN_DB
+    db: float, series: str, improvement: float = pads.DEFAULT_MIN_PAIR_IMPROVEMENT_DB
 ) -> pads.Design:
     return pads.design(
         50,
@@ -277,7 +283,7 @@ def paired(
         tolerance_fraction=0.01,
         min_return_loss_db=25,
         parallel=True,
-        min_pair_gain_db=gain,
+        min_pair_improvement_db=improvement,
     )
 
 
@@ -285,20 +291,20 @@ def parts(chosen: pads.Design) -> int:
     return len(chosen.pad.shunt.parts) + len(chosen.pad.series.parts)
 
 
-def test_design_pair_must_gain_enough() -> None:
+def test_design_pair_must_improve_enough() -> None:
     # E96 at 2 dB: pairs cut the worst-case error by under 0.001 dB.
     assert parts(paired(2, "E96")) == 2
-    assert parts(paired(2, "E96", gain=0)) > 2
+    assert parts(paired(2, "E96", improvement=0)) > 2
 
 
-def test_design_pair_that_gains_is_kept() -> None:
+def test_design_pair_that_improves_is_kept() -> None:
     # E24 at 9 dB: pairs cut the worst-case error by about 0.15 dB.
     assert parts(paired(9, "E24")) > 2
-    assert parts(paired(9, "E24", gain=1)) == 2
+    assert parts(paired(9, "E24", improvement=1)) == 2
 
 
-@pytest.mark.parametrize("gain", [-0.1, math.nan, math.inf])
-def test_design_rejects_pair_gain(gain: float) -> None:
+@pytest.mark.parametrize("improvement", [-0.1, math.nan, math.inf])
+def test_design_rejects_pair_improvement(improvement: float) -> None:
     with pytest.raises(ValueError):
         pads.design(
             50,
@@ -306,7 +312,7 @@ def test_design_rejects_pair_gain(gain: float) -> None:
             "E24",
             tolerance_fraction=0.01,
             min_return_loss_db=25,
-            min_pair_gain_db=gain,
+            min_pair_improvement_db=improvement,
         )
 
 
@@ -420,8 +426,8 @@ def test_table_marks_missed_spec(capsys: pytest.CaptureFixture[str]) -> None:
         ["--impedance", "inf"],
         ["--min-return-loss", "nan"],
         ["--db", "7000"],
-        ["--min-pair-gain", "nan"],
-        ["--min-pair-gain", "-1"],
+        ["--min-pair-improvement", "nan"],
+        ["--min-pair-improvement", "-1"],
     ],
 )
 def test_options_are_checked(
