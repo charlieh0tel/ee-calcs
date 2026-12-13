@@ -149,11 +149,22 @@ function ohms(value, digits) {
   return value >= 1e-3 ? trim(value) : value.toExponential(digits - 1);
 }
 
+// Ends a line of a cell listing several parts with `symbol`, as "110 ||"
+// over "750"; the last line gets a hidden one, so the digits stay aligned.
+function separate(line, symbol, last) {
+  const tail = document.createElement("span");
+  tail.className = last ? "sep hidden" : "sep";
+  tail.textContent = ` ${symbol}`;
+  if (last) tail.setAttribute("aria-hidden", "true");
+  line.append(tail);
+}
+
 // Parts in parallel, one to a line, so a pair does not widen the column.
 function position(td, parts, digits) {
   parts.forEach((part, i) => {
     const line = document.createElement("div");
-    line.textContent = `${i ? "|| " : ""}${ohms(part, digits)}`;
+    line.textContent = ohms(part, digits);
+    if (parts.length > 1) separate(line, "||", i === parts.length - 1);
     td.append(line);
   });
 }
@@ -289,17 +300,27 @@ function render(tables, spec, limit, z0, shown) {
       }
       for (const parts of r.pd) {
         const td = cell(tr, "", "num");
+        // When one part of several is over the rating, the others get a
+        // hidden mark, so their digits stay aligned.
+        const flagged = parts.some((watts) => watts > limit);
         parts.forEach((watts, i) => {
           const line = document.createElement("div");
-          if (i) line.append("+ ");
           td.append(line);
           const span = document.createElement("span");
+          span.className = "watts";
           span.textContent = watts.toPrecision(3);
           if (watts > limit) {
-            span.className = "bad";
+            span.classList.add("bad");
             mark(span, "\u25b2", "over the part rating");
+          } else if (flagged) {
+            const spacer = document.createElement("span");
+            spacer.className = "mark hidden";
+            spacer.setAttribute("aria-hidden", "true");
+            spacer.textContent = "\u25b2";
+            span.append(spacer);
           }
           line.append(span);
+          if (parts.length > 1) separate(line, "+", i === parts.length - 1);
         });
       }
       body.append(tr);
