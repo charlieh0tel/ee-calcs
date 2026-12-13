@@ -247,6 +247,12 @@ function head(shown) {
   </thead>`;
 }
 
+// Only a table too wide for the page needs its own scroll box.  The table's
+// width does not depend on the box, so this settles.
+const fit = new ResizeObserver(([{ target: wrap }]) => {
+  wrap.classList.toggle("wide", wrap.firstChild.offsetWidth > wrap.clientWidth + 1);
+});
+
 function render(tables, spec, limit, z0, shown) {
   // One table, a row group per attenuation, so the columns line up.
   const table = document.createElement("table");
@@ -336,6 +342,8 @@ function render(tables, spec, limit, z0, shown) {
   wrap.className = "scroll";
   wrap.append(table);
   results.replaceChildren(wrap);
+  fit.disconnect();
+  fit.observe(wrap);
 }
 
 let run = null;

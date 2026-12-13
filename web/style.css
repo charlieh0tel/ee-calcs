@@ -98,14 +98,14 @@ label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(
 #status { min-height: 1.5em; color: var(--muted); }
 #status.error { color: var(--bad); }
 
-/* At most a screen tall, so the column heads can stay in view; shadows at
-   an edge with more table past it. */
-.scroll {
+/* A table that fits keeps its column heads at the top of the window.  One
+   too wide scrolls in a box at most a screen tall, with the heads at the top
+   of the box, and shadows at an edge with more table past it. */
+.scroll { position: relative; margin-bottom: 1rem; }
+.scroll.wide {
   overflow: auto;
   max-height: 100vh;
   max-height: 100dvh;
-  position: relative;
-  margin-bottom: 1rem;
   background:
     linear-gradient(to right, var(--bg) 30%, transparent) left / 2rem 100% no-repeat local,
     linear-gradient(to left, var(--bg) 30%, transparent) right / 2rem 100% no-repeat local,
