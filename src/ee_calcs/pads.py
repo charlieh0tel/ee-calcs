@@ -47,6 +47,8 @@ TOPOLOGIES: tuple[Topology, ...] = get_args(Topology)
 _NEIGHBORS = 2
 # Parallel pairs kept per position, the closest to the ideal resistance.
 _PAIRS = 6
+# The least cut in worst-case attenuation error, dB, that earns extra parts.
+DEFAULT_MIN_PAIR_GAIN_DB = 0.01
 
 
 def K(amplitude_db: float) -> float:
@@ -309,12 +311,20 @@ def design(
     min_return_loss_db: float,
     parallel: bool = False,
     topology: Topology = "pi",
+    min_pair_gain_db: float = DEFAULT_MIN_PAIR_GAIN_DB,
 ) -> Design:
-    """The best pad from `series` values for a spec; see the module."""
+    """The best pad from `series` values for a spec; see the module.
+
+    A pad with more parts (pairs in parallel) is chosen over the best with
+    fewer only when it meets the spec and the other does not, or when it cuts
+    the worst-case attenuation error by at least `min_pair_gain_db`."""
     if math.isnan(min_return_loss_db):
         raise ValueError("the return loss spec must be a number, not NaN")
+    if not (math.isfinite(min_pair_gain_db) and min_pair_gain_db >= 0):
+        raise ValueError(f"a pair's gain must be 0 or more, not {min_pair_gain_db} dB")
     exact = ideal(z0, amplitude_db, topology)
-    best: tuple[tuple[float, float, int], Design] | None = None
+    # The best candidate for each count of parts, with its worst-case error.
+    best: dict[int, tuple[tuple[float, float], Design, float]] = {}
     for shunt, series_position in itertools.product(
         _candidates(exact.shunt.ohms, series, parallel),
         _candidates(exact.series.ohms, series, parallel),
@@ -327,16 +337,31 @@ def design(
         )
         parts = len(pad.outer.parts) * 2 + len(pad.inner.parts)
         # Meeting the spec first; then the least worst-case attenuation error,
-        # or, short of the spec, the best return loss; then the fewest parts.
-        rank = (
-            (0.0, worst_error, parts)
-            if meets_spec
-            else (1.0, -corners.return_loss_db, parts)
-        )
-        if best is None or rank < best[0]:
-            best = (rank, Design(pad, performance(pad, z0), corners, meets_spec))
-    assert best is not None
-    return best[1]
+        # or, short of the spec, the best return loss.
+        rank = (0.0, worst_error) if meets_spec else (1.0, -corners.return_loss_db)
+        if parts not in best or rank < best[parts][0]:
+            best[parts] = (
+                rank,
+                Design(pad, performance(pad, z0), corners, meets_spec),
+                worst_error,
+            )
+    counts = sorted(best)
+    _, chosen, chosen_error = best[counts[0]]
+    for count in counts[1:]:
+        _, more, more_error = best[count]
+        if more.meets_spec and not chosen.meets_spec:
+            better = True
+        elif more.meets_spec:
+            gain = chosen_error - more_error
+            better = gain > 0 and gain >= min_pair_gain_db
+        else:
+            better = (
+                not chosen.meets_spec
+                and more.tolerance.return_loss_db > chosen.tolerance.return_loss_db
+            )
+        if better:
+            chosen, chosen_error = more, more_error
+    return chosen
 
 
 @dataclass(frozen=True)
@@ -365,6 +390,7 @@ def table(
     watts_in: float,
     parallel: bool = False,
     topologies: Sequence[Topology] = ("pi",),
+    min_pair_gain_db: float = DEFAULT_MIN_PAIR_GAIN_DB,
 ) -> list[Row]:
     """For each topology, the ideal pad for an attenuation, then the design
     from each series."""
@@ -380,6 +406,7 @@ def table(
                 min_return_loss_db=min_return_loss_db,
                 parallel=parallel,
                 topology=topology,
+                min_pair_gain_db=min_pair_gain_db,
             )
             pads.append((name, chosen.pad))
     rows = []
@@ -437,6 +464,7 @@ def _print_table(
     watts_in: float,
     parallel: bool,
     topologies: Sequence[Topology],
+    min_pair_gain_db: float,
 ) -> None:
     print(
         f"{z0:g} ohm; parts +/-{tolerance_fraction * 100:g}%;"
@@ -457,6 +485,7 @@ def _print_table(
                 watts_in=watts_in,
                 parallel=parallel,
                 topologies=[topology],
+                min_pair_gain_db=min_pair_gain_db,
             ):
                 for line in _format_row(row):
                     print(line)
@@ -529,6 +558,13 @@ def main(argv: list[str] | None = None) -> int:
         help="also consider two parts in parallel for each position",
     )
     parser.add_argument(
+        "--min-pair-gain",
+        type=_finite,
+        default=DEFAULT_MIN_PAIR_GAIN_DB,
+        help="with --parallel, the least cut in worst-case attenuation error"
+        f" that earns a pair, dB (default: {DEFAULT_MIN_PAIR_GAIN_DB:g})",
+    )
+    parser.add_argument(
         "--topology",
         nargs="+",
         default=["pi"],
@@ -546,6 +582,7 @@ def main(argv: list[str] | None = None) -> int:
             watts_in=args.power,
             parallel=args.parallel,
             topologies=args.topology,
+            min_pair_gain_db=args.min_pair_gain,
         )
     except ValueError as error:
         parser.error(str(error))
