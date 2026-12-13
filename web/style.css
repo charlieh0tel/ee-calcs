@@ -9,7 +9,6 @@
   --bad: #b3261e;
   --bad-bg: #fbe9e7;
   --miss-bg: #fff4dc;
-  --warn: #8a5a00;
   --shadow: rgba(0, 0, 0, 0.18);
 }
 
@@ -24,7 +23,6 @@
     --bad: #ff8a80;
     --bad-bg: #3b1d1b;
     --miss-bg: #352c16;
-    --warn: #f0c36b;
     --shadow: rgba(0, 0, 0, 0.6);
   }
 }
@@ -139,17 +137,15 @@ tr.ideal td, tr.ideal th { color: var(--muted); font-style: italic; }
 tr.miss td, tr.miss th { background: var(--miss-bg); }
 tr.second { border-top: 2px solid var(--rule); }
 td.verdict { text-align: left; }
-.warn { color: var(--warn); font-weight: 600; }
-.mark { margin-left: 0.2rem; }
-.sep.hidden, .mark.hidden { visibility: hidden; }
+.sep.hidden { visibility: hidden; }
 .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--muted); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 .bad { color: var(--bad); font-weight: 600; }
-span.watts { padding: 0 0.2rem; }
-td.num.bad, span.bad { background: var(--bad-bg); border-radius: 3px; padding: 0 0.2rem; }
+span.value { padding: 0 0.2rem; }
+span.bad { background: var(--bad-bg); border-radius: 3px; padding: 0 0.2rem; }
 
 .notes { margin-top: 2rem; color: var(--muted); font-size: 0.9rem; max-width: 46rem; }
 .notes h2 { color: var(--fg); }

@@ -179,16 +179,14 @@ function cell(row, text, className) {
   return td;
 }
 
-// A mark seen on screen, with words for a screen reader.
-function mark(parent, symbol, words) {
-  const shown = document.createElement("span");
-  shown.className = "mark";
-  shown.setAttribute("aria-hidden", "true");
-  shown.textContent = symbol;
+// Out of spec: shaded, with why in a tooltip and for a screen reader.
+function flag(element, why) {
+  element.classList.add("bad");
+  element.title = why;
   const said = document.createElement("span");
   said.className = "visually-hidden";
-  said.textContent = ` (${words})`;
-  parent.append(shown, said);
+  said.textContent = ` (${why})`;
+  element.append(said);
 }
 
 function topologies() {
@@ -296,40 +294,24 @@ function render(tables, spec, limit, z0, shown) {
       position(cell(tr, "", "num"), r.shunt_parts, digits);
       position(cell(tr, "", "num"), r.series_parts, digits);
       cell(tr, r.il.toFixed(3), "num");
-      const error = cell(tr, signed(r.il - db), "num");
+      cell(tr, signed(r.il - db), "num");
       const [low, high] = r.il_range;
-      if (db < low || db > high) {
-        error.classList.add("warn");
-        mark(error, "\u25c6", "target outside the tolerance range");
-      }
       cell(tr, `${low.toFixed(3)} to ${high.toFixed(3)}`, "num");
       cell(tr, rlText(r.rl), "num");
-      const worst = cell(tr, rlText(r.rl_worst), "num");
-      if (r.rl_worst !== null && r.rl_worst < spec) {
-        worst.classList.add("bad");
-        mark(worst, "\u25bc", "below the spec");
-      }
+      const worst = document.createElement("span");
+      worst.className = "value";
+      worst.textContent = rlText(r.rl_worst);
+      cell(tr, "", "num").append(worst);
+      if (r.rl_worst !== null && r.rl_worst < spec) flag(worst, `below the ${spec} dB spec`);
       for (const parts of r.pd) {
         const td = cell(tr, "", "num");
-        // When one part of several is over the rating, the others get a
-        // hidden mark, so their digits stay aligned.
-        const flagged = parts.some((watts) => watts > limit);
         parts.forEach((watts, i) => {
           const line = document.createElement("div");
           td.append(line);
           const span = document.createElement("span");
-          span.className = "watts";
+          span.className = "value";
           span.textContent = watts.toPrecision(3);
-          if (watts > limit) {
-            span.classList.add("bad");
-            mark(span, "\u25b2", "over the part rating");
-          } else if (flagged) {
-            const spacer = document.createElement("span");
-            spacer.className = "mark hidden";
-            spacer.setAttribute("aria-hidden", "true");
-            spacer.textContent = "\u25b2";
-            span.append(spacer);
-          }
+          if (watts > limit) flag(span, `over the ${limit} W rating`);
           line.append(span);
           if (parts.length > 1) separate(line, "+", i === parts.length - 1);
         });
