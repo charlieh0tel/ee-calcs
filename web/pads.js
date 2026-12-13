@@ -262,7 +262,10 @@ function render(tables, spec, limit, z0, shown) {
     const title = document.createElement("th");
     title.scope = "rowgroup";
     title.colSpan = 12;
-    title.textContent = `${db} dB`;
+    // The heading spans the table, so it is its text that sticks.
+    const name = document.createElement("span");
+    name.textContent = `${db} dB`;
+    title.append(name);
     heading.append(title);
     body.append(heading);
     for (const r of rows) {
