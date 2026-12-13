@@ -33,6 +33,9 @@ def run(params):
             parallel=p["parallel"],
             topologies=p["topologies"],
             min_pair_improvement_db=p["pair_improvement"],
+            max_loss_error_db=(
+                math.inf if p["il_error"] is None else p["il_error"]
+            ),
         )
         tables.append({
             "db": db,
@@ -83,7 +86,7 @@ function seriesBoxes(checked) {
 // The form's state, from and to the query string, so a design can be linked.
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  for (const name of ["db", "z0", "tol", "rl", "power", "rating", "pairgain"]) {
+  for (const name of ["db", "z0", "tol", "rl", "ilerr", "power", "rating", "pairgain"]) {
     if (q.has(name)) form.elements[name].value = q.get(name);
   }
   form.elements.parallel.checked = q.get("parallel") === "1";
@@ -95,7 +98,7 @@ function readUrl() {
 
 function writeUrl() {
   const q = new URLSearchParams();
-  for (const name of ["db", "z0", "tol", "rl", "power", "rating", "pairgain"]) {
+  for (const name of ["db", "z0", "tol", "rl", "ilerr", "power", "rating", "pairgain"]) {
     q.set(name, form.elements[name].value.trim());
   }
   q.set("series", checkedSeries().join(","));
@@ -131,6 +134,11 @@ function params() {
     z0: number("z0", (v) => v > 0, "The impedance must be positive."),
     tol: number("tol", (v) => v >= 0 && v < 100, "The tolerance must be from 0 to 100%.") / 100,
     rl: number("rl", () => true, "The return loss spec must be a number."),
+    // Blank: no limit.
+    il_error:
+      form.elements.ilerr.value.trim() === ""
+        ? null
+        : number("ilerr", (v) => v > 0, "The IL error spec must be positive, or blank."),
     power: number("power", (v) => v > 0, "The power in must be positive."),
     rating: number("rating", (v) => v > 0, "The part rating must be positive."),
     parallel: form.elements.parallel.checked,
@@ -233,7 +241,7 @@ function head(shown) {
   <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
   <thead>
     <tr><th rowspan="2" scope="col"><span class="visually-hidden">Pad</span></th>
-      <th rowspan="2" scope="col">RL<br>spec</th>
+      <th rowspan="2" scope="col">spec</th>
       <th colspan="2" scope="colgroup">Resistors, &Omega;</th>
       <th colspan="3" scope="colgroup">IL, dB</th>
       <th colspan="2" scope="colgroup">RL, dB</th>
@@ -251,7 +259,8 @@ const fit = new ResizeObserver(([{ target: wrap }]) => {
   wrap.classList.toggle("wide", wrap.firstChild.offsetWidth > wrap.clientWidth + 1);
 });
 
-function render(tables, spec, limit, z0, shown) {
+function render(tables, p) {
+  const { rl: spec, il_error: ilError, rating: limit, z0, topologies: shown } = p;
   // One table, a row group per attenuation, so the columns line up.
   const table = document.createElement("table");
   const caption = document.createElement("caption");
@@ -283,28 +292,40 @@ function render(tables, spec, limit, z0, shown) {
       th.scope = "row";
       th.textContent = shown.length > 1 ? `${NAMES[r.topology]} ${r.label}` : r.label;
       tr.append(th);
+      const [low, high] = r.il_range;
+      const stray = Math.max(Math.abs(low - db), Math.abs(high - db));
+      const ilMiss = ilError !== null && stray > ilError;
+      const rlMiss = r.rl_worst !== null && r.rl_worst < spec;
       const verdict = cell(tr, "", "verdict");
       const mark = document.createElement("span");
       mark.setAttribute("aria-hidden", "true");
       mark.textContent = r.meets_spec ? "\u2713" : "\u2717";
       const said = document.createElement("span");
       said.className = "visually-hidden";
-      said.textContent = r.meets_spec ? "meets the RL spec" : "misses the RL spec";
+      said.textContent = r.meets_spec ? "meets the spec" : "misses the spec";
       verdict.append(mark, said);
-      if (!r.meets_spec) verdict.classList.add("bad");
+      if (!r.meets_spec) {
+        verdict.classList.add("bad");
+        verdict.title = [rlMiss && "worst RL below the spec", ilMiss && "IL strays past the spec"]
+          .filter(Boolean)
+          .join("; ");
+      }
       const digits = exact ? 4 : 3;
       position(cell(tr, "", "num"), r.shunt_parts, digits);
       position(cell(tr, "", "num"), r.series_parts, digits);
       cell(tr, r.il.toFixed(3), "num");
       cell(tr, signed(r.il - db), "num");
-      const [low, high] = r.il_range;
-      cell(tr, `${low.toFixed(3)} to ${high.toFixed(3)}`, "num");
+      const range = document.createElement("span");
+      range.className = "value";
+      range.textContent = `${low.toFixed(3)} to ${high.toFixed(3)}`;
+      cell(tr, "", "num").append(range);
+      if (ilMiss) flag(range, `strays ${stray.toFixed(3)} dB, past the ${ilError} dB spec`);
       cell(tr, rlText(r.rl), "num");
       const worst = document.createElement("span");
       worst.className = "value";
       worst.textContent = rlText(r.rl_worst);
       cell(tr, "", "num").append(worst);
-      if (r.rl_worst !== null && r.rl_worst < spec) flag(worst, `below the ${spec} dB spec`);
+      if (rlMiss) flag(worst, `below the ${spec} dB spec`);
       for (const parts of r.pd) {
         const td = cell(tr, "", "num");
         parts.forEach((watts, i) => {
@@ -354,7 +375,7 @@ function update() {
     requestAnimationFrame(() =>
       setTimeout(() => {
         try {
-          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating, p.z0, p.topologies);
+          render(JSON.parse(run(JSON.stringify(p))), p);
           status.textContent = "";
           results.classList.remove("stale");
         } catch (error) {
