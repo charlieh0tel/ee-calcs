@@ -142,8 +142,13 @@ function ohms(value, digits) {
   return value >= 1e-3 ? trim(value) : value.toExponential(digits - 1);
 }
 
-function position(parts, digits) {
-  return parts.map((part) => ohms(part, digits)).join(" || ");
+// Parts in parallel, one to a line, so a pair does not widen the column.
+function position(td, parts, digits) {
+  parts.forEach((part, i) => {
+    const line = document.createElement("div");
+    line.textContent = `${i ? "|| " : ""}${ohms(part, digits)}`;
+    td.append(line);
+  });
 }
 
 function cell(row, text, className) {
@@ -230,8 +235,8 @@ function render(tables, spec, limit, z0) {
         verdict.classList.add("bad");
       }
       const digits = exact ? 4 : 3;
-      cell(tr, position(r.shunt_parts, digits), "num");
-      cell(tr, position(r.series_parts, digits), "num");
+      position(cell(tr, "", "num"), r.shunt_parts, digits);
+      position(cell(tr, "", "num"), r.series_parts, digits);
       cell(tr, r.il.toFixed(3), "num");
       const error = cell(tr, signed(r.il - db), "num");
       const [low, high] = r.il_range;
@@ -249,14 +254,16 @@ function render(tables, spec, limit, z0) {
       for (const parts of r.pd) {
         const td = cell(tr, "", "num");
         parts.forEach((watts, i) => {
-          if (i) td.append(" + ");
+          const line = document.createElement("div");
+          if (i) line.append("+ ");
+          td.append(line);
           const span = document.createElement("span");
           span.textContent = watts.toPrecision(3);
           if (watts > limit) {
             span.className = "bad";
             mark(span, "\u25b2", "over the part rating");
           }
-          td.append(span);
+          line.append(span);
         });
       }
       body.append(tr);
