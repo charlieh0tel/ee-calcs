@@ -136,7 +136,7 @@ tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: 
 tr.ideal td, tr.ideal th { color: var(--muted); font-style: italic; }
 tr.miss td, tr.miss th { background: var(--miss-bg); }
 tr.second { border-top: 2px solid var(--rule); }
-td.verdict { text-align: left; }
+td.verdict { text-align: center; }
 .sep.hidden { visibility: hidden; }
 .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--muted); }
 .visually-hidden {
