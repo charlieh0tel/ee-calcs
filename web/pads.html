@@ -83,8 +83,11 @@
     <label>Part rating, W
       <input name="rating" type="number" value="0.25" min="0" step="any">
     </label>
-    <label class="check parallel">
-      <input name="parallel" type="checkbox"> Two parts in parallel
+    <label class="pairs">
+      <span class="check"><input name="parallel" type="checkbox"> Pairs, min IL gain, dB</span>
+      <input name="pairgain" type="number" value="0.01" min="0" step="any"
+        aria-label="The least cut in worst-case IL error that earns a pair, dB"
+        title="A pair in parallel is used only if it cuts the worst-case IL error by at least this much">
     </label>
     <fieldset class="topology">
       <legend>Topology</legend>
@@ -123,10 +126,11 @@
       <li><b>Pd</b>: each part's dissipation at nominal values, parallel
         parts listed apart. No derating is applied.</li>
       <li>From each series, among the candidates searched (standard values
-        near each ideal resistance, and with parallel on, pairs), the pad
-        whose worst-case RL meets the spec with the least worst-case IL
-        error. If none meets the spec, the one with the best worst-case
-        RL.</li>
+        near each ideal resistance, and with pairs on, pairs in parallel), the
+        pad whose worst-case RL meets the spec with the least worst-case IL
+        error. If none meets the spec, the one with the best worst-case RL.
+        A pad with more parts wins only if it cuts the worst-case IL error by
+        at least the minimum gain.</li>
       <li>The inputs are kept in the page's address: copy it to share a
         design.</li>
     </ul>

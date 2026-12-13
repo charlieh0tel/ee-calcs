@@ -32,6 +32,7 @@ def run(params):
             watts_in=p["power"],
             parallel=p["parallel"],
             topologies=p["topologies"],
+            min_pair_gain_db=p["pair_gain"],
         )
         tables.append({
             "db": db,
@@ -82,7 +83,7 @@ function seriesBoxes(checked) {
 // The form's state, from and to the query string, so a design can be linked.
 function readUrl() {
   const q = new URLSearchParams(location.search);
-  for (const name of ["db", "z0", "tol", "rl", "power", "rating"]) {
+  for (const name of ["db", "z0", "tol", "rl", "power", "rating", "pairgain"]) {
     if (q.has(name)) form.elements[name].value = q.get(name);
   }
   form.elements.parallel.checked = q.get("parallel") === "1";
@@ -94,7 +95,7 @@ function readUrl() {
 
 function writeUrl() {
   const q = new URLSearchParams();
-  for (const name of ["db", "z0", "tol", "rl", "power", "rating"]) {
+  for (const name of ["db", "z0", "tol", "rl", "power", "rating", "pairgain"]) {
     q.set(name, form.elements[name].value.trim());
   }
   q.set("series", checkedSeries().join(","));
@@ -133,6 +134,7 @@ function params() {
     power: number("power", (v) => v > 0, "The power in must be positive."),
     rating: number("rating", (v) => v > 0, "The part rating must be positive."),
     parallel: form.elements.parallel.checked,
+    pair_gain: number("pairgain", (v) => v >= 0, "The pairs' minimum gain must be 0 or more."),
     topologies: topologies(),
   };
 }
@@ -369,9 +371,10 @@ function update() {
   }, 200);
 }
 
-// The inputs wait for Python.
+// The inputs wait for Python; the pairs' gain waits for pairs.
 function enable(on) {
   for (const element of form.elements) element.disabled = !on;
+  if (on) form.elements.pairgain.disabled = !form.elements.parallel.checked;
 }
 
 async function start() {
@@ -380,6 +383,9 @@ async function start() {
   showSchematics();
   form.addEventListener("input", update);
   form.addEventListener("change", showSchematics);
+  form.elements.parallel.addEventListener("change", () => {
+    form.elements.pairgain.disabled = !form.elements.parallel.checked;
+  });
   form.addEventListener("submit", (event) => event.preventDefault());
   try {
     const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);

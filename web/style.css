@@ -90,8 +90,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { font-size: 0.85rem; color: var(--muted); padding: 0; margin-bottom: 0.35rem; }
 #series, .choices { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
 label.check { flex-direction: row; align-items: center; gap: 0.4rem; color: var(--fg); font-size: 0.95rem; white-space: normal; }
-/* Level with the inputs beside it. */
-label.parallel { min-height: 2.3rem; }
+label.pairs .check { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
 
 #status { min-height: 1.5em; color: var(--muted); }
 #status.error { color: var(--bad); }
