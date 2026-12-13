@@ -31,12 +31,14 @@ def run(params):
             min_return_loss_db=p["rl"],
             watts_in=p["power"],
             parallel=p["parallel"],
+            topologies=p["topologies"],
         )
         tables.append({
             "db": db,
             "rows": [
                 {
                     "label": row.label,
+                    "topology": row.pad.topology,
                     "meets_spec": row.meets_spec,
                     "shunt_parts": list(row.pad.shunt.parts),
                     "series_parts": list(row.pad.series.parts),
@@ -84,6 +86,9 @@ function readUrl() {
     if (q.has(name)) form.elements[name].value = q.get(name);
   }
   form.elements.parallel.checked = q.get("parallel") === "1";
+  if (["pi", "tee", "both"].includes(q.get("topology"))) {
+    form.elements.topology.value = q.get("topology");
+  }
   return q.has("series") ? q.get("series").split(",") : DEFAULT_SERIES;
 }
 
@@ -94,6 +99,7 @@ function writeUrl() {
   }
   q.set("series", checkedSeries().join(","));
   if (form.elements.parallel.checked) q.set("parallel", "1");
+  q.set("topology", form.elements.topology.value);
   history.replaceState(null, "", `?${q}`);
 }
 
@@ -127,6 +133,7 @@ function params() {
     power: number("power", (v) => v > 0, "The power in must be positive."),
     rating: number("rating", (v) => v > 0, "The part rating must be positive."),
     parallel: form.elements.parallel.checked,
+    topologies: topologies(),
   };
 }
 
@@ -171,6 +178,27 @@ function mark(parent, symbol, words) {
   parent.append(shown, said);
 }
 
+function topologies() {
+  const value = form.elements.topology.value;
+  return value === "both" ? ["pi", "tee"] : [value];
+}
+
+// Show the schematic of each topology on view.
+function showSchematics() {
+  const shown = topologies();
+  for (const figure of document.querySelectorAll("figure[data-topology]")) {
+    figure.hidden = !shown.includes(figure.dataset.topology);
+  }
+}
+
+const NAMES = { pi: "pi", tee: "T" };
+const r = (sub) => `R<sub>${sub}</sub>`;
+// Each topology's parts by position, input to output.
+const POSITIONS = {
+  pi: [r("shunt,in"), r("series"), r("shunt,out")],
+  tee: [r("series,in"), r("shunt"), r("series,out")],
+};
+
 function rlText(value) {
   return value === null ? "\u221e" : value.toFixed(1);
 }
@@ -182,7 +210,14 @@ function signed(value) {
   return `${rounded > 0 ? "+" : "\u2212"}${Math.abs(rounded).toFixed(3)}`;
 }
 
-const HEAD = `
+function head(shown) {
+  // With both topologies, each Pd column names its part in each.
+  const pd = [0, 1, 2].map((i) =>
+    shown
+      .map((t) => (shown.length > 1 ? `${NAMES[t]} ${POSITIONS[t][i]}` : POSITIONS[t][i]))
+      .join("<br>"),
+  );
+  return `
   <col><col><colgroup span="2"></colgroup><colgroup span="3"></colgroup>
   <colgroup span="2"></colgroup><colgroup span="3"></colgroup>
   <thead>
@@ -192,22 +227,21 @@ const HEAD = `
       <th colspan="3" scope="colgroup">IL, dB</th>
       <th colspan="2" scope="colgroup">RL, dB</th>
       <th colspan="3" scope="colgroup">Pd, W</th></tr>
-    <tr><th scope="col" title="R shunt,in and R shunt,out, alike">R<sub>shunt</sub></th>
-      <th scope="col">R<sub>series</sub></th>
+    <tr><th scope="col">${r("shunt")}</th><th scope="col">${r("series")}</th>
       <th scope="col">nominal</th><th scope="col">error</th><th scope="col">range</th>
       <th scope="col">nominal</th><th scope="col">worst</th>
-      <th scope="col">R<sub>shunt,in</sub></th><th scope="col">R<sub>series</sub></th>
-      <th scope="col">R<sub>shunt,out</sub></th></tr>
+      ${pd.map((name) => `<th scope="col">${name}</th>`).join("")}</tr>
   </thead>`;
+}
 
-function render(tables, spec, limit, z0) {
+function render(tables, spec, limit, z0, shown) {
   // One table, a row group per attenuation, so the columns line up.
   const table = document.createElement("table");
   const caption = document.createElement("caption");
   caption.className = "visually-hidden";
-  caption.textContent = `Pi pads, ${z0} \u03a9`;
+  caption.textContent = `${shown.map((t) => NAMES[t]).join(" and ")} pads, ${z0} \u03a9`;
   table.append(caption);
-  table.insertAdjacentHTML("beforeend", HEAD);
+  table.insertAdjacentHTML("beforeend", head(shown));
   for (const { db, rows } of tables) {
     const body = document.createElement("tbody");
     const heading = document.createElement("tr");
@@ -222,10 +256,12 @@ function render(tables, spec, limit, z0) {
       const exact = r.label === "ideal";
       const tr = document.createElement("tr");
       if (exact) tr.classList.add("ideal");
+      // A rule between the pi rows and the T rows.
+      if (exact && r.topology === "tee" && shown.length > 1) tr.classList.add("second");
       if (!r.meets_spec) tr.classList.add("miss");
       const th = document.createElement("th");
       th.scope = "row";
-      th.textContent = r.label;
+      th.textContent = shown.length > 1 ? `${NAMES[r.topology]} ${r.label}` : r.label;
       tr.append(th);
       const verdict = cell(tr, "", "verdict");
       if (r.meets_spec) {
@@ -300,7 +336,7 @@ function update() {
     requestAnimationFrame(() =>
       setTimeout(() => {
         try {
-          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating, p.z0);
+          render(JSON.parse(run(JSON.stringify(p))), p.rl, p.rating, p.z0, p.topologies);
           status.textContent = "";
           results.classList.remove("stale");
         } catch (error) {
@@ -320,7 +356,9 @@ function enable(on) {
 async function start() {
   seriesBoxes(readUrl());
   enable(false);
+  showSchematics();
   form.addEventListener("input", update);
+  form.addEventListener("change", showSchematics);
   form.addEventListener("submit", (event) => event.preventDefault());
   try {
     const { loadPyodide } = await import(`${PYODIDE}pyodide.mjs`);

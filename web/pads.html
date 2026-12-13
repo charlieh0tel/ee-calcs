@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pi-pad attenuators</title>
+<title>Pi and T pad attenuators</title>
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 8h3l1.5-4 2 8 2-8 2 8 1.5-4h2' fill='none' stroke='%231f5f8b' stroke-width='1.6'/%3E%3C/svg%3E">
 <script type="module" src="pads.js"></script>
 </head>
 <body>
 <header>
-  <h1>Pi-pad attenuators</h1>
-  <p class="lede">Pick standard resistors for a pi pad, and see how the pad
+  <h1>Pi and T pad attenuators</h1>
+  <p class="lede">Pick standard resistors for a pi or T pad, and see how the pad
   does as built: its loss and match, over the parts' tolerance, and the power
   in each part.</p>
 </header>
 
 <main>
-  <figure class="schematic" aria-label="Pi pad: a shunt resistor at each port and a series resistor between them">
+  <div class="schematics">
+  <figure class="schematic" data-topology="pi" aria-label="Pi pad: a shunt resistor at each port and a series resistor between them">
     <svg viewBox="0 -10 260 120" role="img">
       <title>Pi pad: R shunt,in, R series, R shunt,out</title>
       <g fill="none" stroke="currentColor" stroke-width="1.5">
@@ -39,6 +40,28 @@
       </g>
     </svg>
   </figure>
+  <figure class="schematic" data-topology="tee" hidden aria-label="T pad: a series resistor to each port and a shunt resistor between them">
+    <svg viewBox="0 -10 260 120" role="img">
+      <title>T pad: R series,in, R shunt, R series,out</title>
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M10 20 H40 M100 20 H160 M220 20 H250 M10 95 H250"/>
+        <path d="M40 20 l5 -7 l10 14 l10 -14 l10 14 l10 -14 l10 14 l5 -7"/>
+        <path d="M160 20 l5 -7 l10 14 l10 -14 l10 14 l10 -14 l10 14 l5 -7"/>
+        <path d="M130 20 V38 l-7 5 l14 6 l-14 6 l14 6 l-14 6 l7 5 V95"/>
+      </g>
+      <g fill="currentColor"><circle cx="10" cy="20" r="3"/><circle cx="250" cy="20" r="3"/>
+        <circle cx="10" cy="95" r="3"/><circle cx="250" cy="95" r="3"/>
+        <circle cx="130" cy="20" r="2.5"/><circle cx="130" cy="95" r="2.5"/></g>
+      <g font-size="12" fill="currentColor">
+        <text x="10" y="60" text-anchor="middle">in</text>
+        <text x="250" y="60" text-anchor="middle">out</text>
+        <text x="70" y="7" text-anchor="middle">R<tspan font-size="9" dy="3">series,in</tspan></text>
+        <text x="190" y="7" text-anchor="middle">R<tspan font-size="9" dy="3">series,out</tspan></text>
+        <text x="142" y="60">R<tspan font-size="9" dy="3">shunt</tspan></text>
+      </g>
+    </svg>
+  </figure>
+  </div>
 
   <form id="inputs" autocomplete="off">
     <label class="wide">Attenuations, dB
@@ -63,7 +86,15 @@
     <label class="check parallel">
       <input name="parallel" type="checkbox"> Two parts in parallel
     </label>
-    <fieldset class="full">
+    <fieldset class="topology">
+      <legend>Topology</legend>
+      <div class="choices">
+        <label class="check"><input type="radio" name="topology" value="pi" checked> pi</label>
+        <label class="check"><input type="radio" name="topology" value="tee"> T</label>
+        <label class="check"><input type="radio" name="topology" value="both"> both</label>
+      </div>
+    </fieldset>
+    <fieldset class="series">
       <legend>Series</legend>
       <div id="series"></div>
     </fieldset>
