@@ -137,6 +137,7 @@ tr.miss td, tr.miss th { background: var(--miss-bg); }
 tr.second { border-top: 2px solid var(--rule); }
 td.verdict { text-align: center; }
 .sep.hidden { visibility: hidden; }
+.stack { display: inline-block; text-align: left; }
 .key { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.85rem; color: var(--muted); }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;

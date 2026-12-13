@@ -170,13 +170,26 @@ function separate(line, symbol, last) {
 }
 
 // Parts in parallel, one to a line, so a pair does not widen the column.
+// Parts in parallel stack one per line, aligned at their left.
 function position(td, parts, digits) {
+  const stack = document.createElement("div");
+  stack.className = "stack";
   parts.forEach((part, i) => {
     const line = document.createElement("div");
     line.textContent = ohms(part, digits);
     if (parts.length > 1) separate(line, "||", i === parts.length - 1);
-    td.append(line);
+    stack.append(line);
   });
+  td.append(stack);
+}
+
+// Decimal places for the table's dissipations, a multiple of three, enough
+// to give the largest three figures; then the points line up.
+function wattsPlaces(tables) {
+  const largest = Math.max(...tables.flatMap((t) => t.rows.flatMap((r) => r.pd.flat())));
+  let places = 3;
+  while (largest * 10 ** places < 100 && places < 12) places += 3;
+  return places;
 }
 
 function cell(row, text, className) {
@@ -261,6 +274,7 @@ const fit = new ResizeObserver(([{ target: wrap }]) => {
 
 function render(tables, p) {
   const { rl: spec, il_error: ilError, rating: limit, z0, topologies: shown } = p;
+  const places = wattsPlaces(tables);
   // One table, a row group per attenuation, so the columns line up.
   const table = document.createElement("table");
   const caption = document.createElement("caption");
@@ -333,10 +347,11 @@ function render(tables, p) {
           td.append(line);
           const span = document.createElement("span");
           span.className = "value";
-          span.textContent = watts.toPrecision(3);
+          span.textContent = watts.toFixed(places);
           if (watts > limit) flag(span, `over the ${limit} W rating`);
           line.append(span);
-          if (parts.length > 1) separate(line, "+", i === parts.length - 1);
+          // Every value keeps room for a "+", so the points line up.
+          separate(line, "+", i === parts.length - 1);
         });
       }
       body.append(tr);
