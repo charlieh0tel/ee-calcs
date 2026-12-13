@@ -187,26 +187,32 @@ const HEAD = `
       <th colspan="3" scope="colgroup">IL, dB</th>
       <th colspan="2" scope="colgroup">RL, dB</th>
       <th colspan="3" scope="colgroup">Pd, W</th></tr>
-    <tr><th scope="col">shunt, each</th><th scope="col">series</th>
+    <tr><th scope="col" title="R shunt,in and R shunt,out, alike">R<sub>shunt</sub></th>
+      <th scope="col">R<sub>series</sub></th>
       <th scope="col">nominal</th><th scope="col">error</th><th scope="col">range</th>
       <th scope="col">nominal</th><th scope="col">worst</th>
-      <th scope="col">shunt in</th><th scope="col">series</th>
-      <th scope="col">shunt out</th></tr>
+      <th scope="col">R<sub>shunt,in</sub></th><th scope="col">R<sub>series</sub></th>
+      <th scope="col">R<sub>shunt,out</sub></th></tr>
   </thead>`;
 
 function render(tables, spec, limit, z0) {
-  results.replaceChildren();
+  // One table, a row group per attenuation, so the columns line up.
+  const table = document.createElement("table");
+  const caption = document.createElement("caption");
+  caption.className = "visually-hidden";
+  caption.textContent = `Pi pads, ${z0} \u03a9`;
+  table.append(caption);
+  table.insertAdjacentHTML("beforeend", HEAD);
   for (const { db, rows } of tables) {
-    const table = document.createElement("table");
-    const caption = document.createElement("caption");
-    caption.textContent = `${db} dB`;
-    const detail = document.createElement("span");
-    detail.className = "visually-hidden";
-    detail.textContent = ` pads, ${z0} \u03a9`;
-    caption.append(detail);
-    table.append(caption);
-    table.insertAdjacentHTML("beforeend", HEAD);
     const body = document.createElement("tbody");
+    const heading = document.createElement("tr");
+    heading.className = "group";
+    const title = document.createElement("th");
+    title.scope = "rowgroup";
+    title.colSpan = 12;
+    title.textContent = `${db} dB`;
+    heading.append(title);
+    body.append(heading);
     for (const r of rows) {
       const exact = r.label === "ideal";
       const tr = document.createElement("tr");
@@ -256,11 +262,11 @@ function render(tables, spec, limit, z0) {
       body.append(tr);
     }
     table.append(body);
-    const wrap = document.createElement("div");
-    wrap.className = "scroll";
-    wrap.append(table);
-    results.append(wrap);
   }
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  wrap.append(table);
+  results.replaceChildren(wrap);
 }
 
 let run = null;

@@ -19,7 +19,7 @@
 <main>
   <figure class="schematic" aria-label="Pi pad: a shunt resistor at each port and a series resistor between them">
     <svg viewBox="0 0 260 110" role="img">
-      <title>Pi pad: shunt in, series, shunt out</title>
+      <title>Pi pad: R shunt,in, R series, R shunt,out</title>
       <g fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M10 20 H100 M160 20 H250 M10 95 H250"/>
         <path d="M100 20 l5 -7 l10 14 l10 -14 l10 14 l10 -14 l10 14 l5 -7"/>
@@ -33,17 +33,17 @@
       <g font-size="12" fill="currentColor">
         <text x="10" y="60" text-anchor="middle">in</text>
         <text x="250" y="60" text-anchor="middle">out</text>
-        <text x="130" y="9" text-anchor="middle">series</text>
-        <text x="62" y="62">shunt in</text>
-        <text x="198" y="62" text-anchor="end">shunt out</text>
+        <text x="130" y="7" text-anchor="middle">R<tspan font-size="9" dy="3">series</tspan></text>
+        <text x="62" y="60">R<tspan font-size="9" dy="3">shunt,in</tspan></text>
+        <text x="198" y="60" text-anchor="end">R<tspan font-size="9" dy="3">shunt,out</tspan></text>
       </g>
     </svg>
   </figure>
 
   <form id="inputs" autocomplete="off">
-    <label>Attenuations, dB (a list)
+    <label class="wide">Attenuations, dB
       <input name="db" value="1 2 3 6 9 10 20" spellcheck="false"
-        placeholder="e.g. 3 6 10">
+        placeholder="e.g. 3 6 10" title="One or more, separated by spaces">
     </label>
     <label>Impedance, &Omega;
       <input name="z0" type="number" value="50" min="0" step="any">
@@ -51,7 +51,7 @@
     <label>Tolerance, %
       <input name="tol" type="number" value="1" min="0" max="99" step="any">
     </label>
-    <label>Min return loss, worst case, dB
+    <label>Min RL, worst case, dB
       <input name="rl" type="number" value="25" step="any">
     </label>
     <label>Power in, W
@@ -60,13 +60,13 @@
     <label>Part rating, W
       <input name="rating" type="number" value="0.25" min="0" step="any">
     </label>
-    <fieldset>
+    <label class="check parallel">
+      <input name="parallel" type="checkbox"> Two parts in parallel
+    </label>
+    <fieldset class="full">
       <legend>Series</legend>
       <div id="series"></div>
     </fieldset>
-    <label class="check">
-      <input name="parallel" type="checkbox"> Allow two parts in parallel
-    </label>
   </form>
 
   <p id="status" role="status">Loading Python (a few seconds)&hellip;</p>
