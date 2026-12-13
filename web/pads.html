@@ -118,27 +118,22 @@
   <section class="notes">
     <h2>Reading the tables</h2>
     <ul>
-      <li>Each attenuation starts with the <b>ideal</b> pad, the exact resistances:
-        the target, not parts you can buy. Each row after it is the best pad
-        from one E series.</li>
-      <li>The <b>corners</b> of the tolerance are every combination of each
-        part at its low or high limit; they bound the loss and the match.</li>
-      <li><b>IL</b>: insertion loss, nominal; its error from the target; and
-        its range over the corners.</li>
-      <li><b>RL</b>: return loss of the worse port, nominal and worst case.</li>
-      <li><b>Pd</b>: each part's dissipation at nominal values, parallel
-        parts listed apart. No derating is applied.</li>
-      <li>The <b>spec</b> is a worst-case RL and a worst-case IL error, the
-        most the IL may stray from the target at any corner.</li>
-      <li>From each series, among the candidates searched (standard values
-        near each ideal resistance, and with pairs on, pairs in parallel), the
-        pad that meets the spec with the least worst-case IL error. If none
-        meets it, the least worst-case IL error among those meeting the RL,
-        or else the best worst-case RL. A pad with more parts wins only if it
-        meets the spec where fewer cannot, or cuts the worst-case IL error by
-        at least the set amount.</li>
-      <li>The inputs are kept in the page's address: copy it to share a
-        design.</li>
+      <li><b>ideal</b>: the exact resistances, for reference. Each row below
+        it is the best pad from one E series.</li>
+      <li><b>Corners</b>: every part at its low or high tolerance limit. They
+        bound IL and RL.</li>
+      <li><b>IL</b>: nominal, error from the target, and range over the
+        corners.</li>
+      <li><b>RL</b>: the worse port, nominal and worst case.</li>
+      <li><b>Pd</b>: each part at nominal values, not derated.</li>
+      <li><b>spec</b>: a minimum worst-case RL and a maximum worst-case IL
+        error.</li>
+      <li><b>Choice</b>: from standard values near each ideal resistance, and
+        pairs if on, the pad that meets the spec with the least worst-case IL
+        error. Failing that, the least error among pads that meet the RL;
+        failing that, the best RL. A pair must meet the spec where single
+        parts cannot, or cut the error by the set amount.</li>
+      <li>The address holds the inputs; copy it to share a design.</li>
     </ul>
     <p>This page runs the <code>ee_calcs</code> Python package from
     <a href="https://github.com/charlieh0tel/ee-calcs">ee-calcs</a> in the
